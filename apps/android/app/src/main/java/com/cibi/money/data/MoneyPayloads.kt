@@ -1,0 +1,47 @@
+package com.cibi.money.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class ChangeRequest(
+    @SerialName("p_command_id") val commandId: String,
+    @SerialName("p_entity") val entity: String,
+    @SerialName("p_record") val record: JsonObject,
+    @SerialName("p_expected_revision") val expectedRevision: Int,
+)
+
+fun Account.payload(): JsonObject =
+    buildJsonObject {
+        put("id", id)
+        put("name", name)
+        put("kind", kind)
+        put("opening_balance_minor", openingBalanceMinor)
+        put("opened_on", openedOn)
+        archivedAt?.let { put("archived_at", it) }
+    }
+
+fun Category.payload(): JsonObject =
+    buildJsonObject {
+        put("id", id)
+        put("name", name)
+        put("kind", kind)
+        archivedAt?.let { put("archived_at", it) }
+    }
+
+fun Operation.payload(): JsonObject =
+    buildJsonObject {
+        put("id", id)
+        put("kind", kind)
+        put("amount_minor", amountMinor)
+        fromAccountId?.let { put("from_account_id", it) }
+        toAccountId?.let { put("to_account_id", it) }
+        categoryId?.let { put("category_id", it) }
+        paymentMethod?.let { put("payment_method", it) }
+        put("note", note)
+        put("entry_date", entryDate)
+        put("deleted", deleted)
+    }

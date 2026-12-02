@@ -12,5 +12,7 @@ class MoneyEntryTest {
         assertNull(parseAmountMinor("0"))
         assertNull(parseAmountMinor("1.234"))
         assertNull(parseAmountMinor("999999999999999999999"))
+        assertEquals(-120L, parseSignedAmountMinor("-1.20"))
+        assertEquals("−₹1.20", formatAmountMinor(-120))
     }
 }

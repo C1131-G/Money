@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,22 +41,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cibi.money.R
-import com.cibi.money.data.MoneyEntry
-import com.cibi.money.data.formatAmountMinor
-import com.cibi.money.data.parseAmountMinor
+import com.cibi.money.data.MoneyRepository
 
 @Composable
 fun MoneyScreen(
     configured: Boolean,
     loading: Boolean,
     busy: Boolean,
-    signedIn: Boolean,
+    ownerId: String?,
+    locked: Boolean,
+    lockEnabled: Boolean,
+    unlockRetry: Boolean,
     message: String?,
-    entries: List<MoneyEntry>,
+    repository: MoneyRepository?,
     onSignIn: (String, String) -> Unit,
     onSignOut: () -> Unit,
-    onRefresh: () -> Unit,
-    onAdd: (String, Long, String) -> Unit,
+    onUnlock: () -> Unit,
+    onLockChanged: (Boolean) -> Unit,
+    onMessage: (String?) -> Unit,
 ) {
     AppleTheme {
         Surface(Modifier.fillMaxSize()) {
@@ -68,9 +69,33 @@ fun MoneyScreen(
                         "Set the project URL and publishable key in the build environment.",
                     )
                 loading -> CenterMessage("Opening Cmon", "Loading your saved session…", true)
-                !signedIn -> LoginScreen(busy, message, onSignIn)
-                else -> HomeScreen(busy, message, entries, onSignOut, onRefresh, onAdd)
+                ownerId == null -> LoginScreen(busy, message, onSignIn)
+                locked -> LockedScreen(message, unlockRetry, onUnlock)
+                else -> PhaseOneHome(ownerId, requireNotNull(repository), busy, message, lockEnabled, onSignOut, onLockChanged, onMessage)
             }
+        }
+    }
+}
+
+@Composable
+private fun LockedScreen(
+    message: String?,
+    retry: Boolean,
+    onUnlock: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AppMark(72.dp)
+        Spacer(Modifier.height(24.dp))
+        Text("Welcome back", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(8.dp))
+        Text(message ?: "Unlock to view your money.", color = Apple.colors.secondaryLabel)
+        if (retry) {
+            Spacer(Modifier.height(24.dp))
+            PrimaryButton(onClick = onUnlock) { Text("Try again") }
         }
     }
 }
@@ -182,101 +207,6 @@ private fun LoginScreen(
             onSignIn(email, password)
         }, enabled = !busy && email.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (busy) "Signing in…" else "Sign in")
-        }
-    }
-}
-
-@Composable
-private fun HomeScreen(
-    busy: Boolean,
-    message: String?,
-    entries: List<MoneyEntry>,
-    onSignOut: () -> Unit,
-    onRefresh: () -> Unit,
-    onAdd: (String, Long, String) -> Unit,
-) {
-    var amount by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf("expense") }
-    val amountMinor = parseAmountMinor(amount)
-    val income = entries.filter { it.kind == "income" }.sumOf { it.amountMinor }
-    val expenses = entries.filter { it.kind == "expense" }.sumOf { it.amountMinor }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp)
-            .widthIn(max = 600.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Cmon", style = MaterialTheme.typography.headlineMedium)
-            TintedButton(onClick = onSignOut, enabled = !busy) { Text("Sign out") }
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("Balance", style = MaterialTheme.typography.titleMedium, color = Apple.colors.secondaryLabel)
-        Text(formatAmountMinor(income - expenses), style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(8.dp))
-        Text("Income ${formatAmountMinor(income)}  ·  Expenses ${formatAmountMinor(expenses)}", color = Apple.colors.secondaryLabel)
-        Spacer(Modifier.height(28.dp))
-        Text("New entry", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TintedButton(
-                onClick = { kind = "expense" },
-                tint =
-                    if (kind ==
-                        "expense"
-                    ) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Apple.colors.secondaryLabel
-                    },
-            ) { Text("Expense") }
-            TintedButton(
-                onClick = { kind = "income" },
-                tint =
-                    if (kind ==
-                        "income"
-                    ) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Apple.colors.secondaryLabel
-                    },
-            ) { Text("Income") }
-        }
-        Spacer(Modifier.height(12.dp))
-        AppleTextField(amount, {
-            amount = it
-        }, label = {
-            Text("Amount (INR)")
-        }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        AppleTextField(note, { note = it }, label = { Text("Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(16.dp))
-        PrimaryButton(onClick = {
-            if (amountMinor != null) {
-                onAdd(kind, amountMinor, note)
-                amount = ""
-                note = ""
-            }
-        }, enabled = !busy && amountMinor != null, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Saving…" else "Add entry") }
-        if (message != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(message, color = Apple.colors.red)
-        }
-        Spacer(Modifier.height(28.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Entries", style = MaterialTheme.typography.titleLarge)
-            TintedButton(onClick = onRefresh) { Text("Refresh") }
-        }
-        if (entries.isEmpty()) Text("No entries yet.", color = Apple.colors.secondaryLabel)
-        entries.forEach { entry ->
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "${entry.entryDate}  ${if (entry.kind == "income") "+" else "−"}${formatAmountMinor(entry.amountMinor)}",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            if (entry.note.isNotBlank()) Text(entry.note, color = Apple.colors.secondaryLabel)
         }
     }
 }

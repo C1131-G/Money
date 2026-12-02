@@ -1,6 +1,9 @@
 package com.cibi.money
 
 import android.app.Application
+import androidx.room.Room
+import com.cibi.money.data.MoneyDatabase
+import com.cibi.money.data.MoneyRepository
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
@@ -16,5 +19,13 @@ class MoneyApplication : Application() {
                 install(Postgrest)
             }
         }
+    }
+
+    private val database by lazy {
+        Room.databaseBuilder(this, MoneyDatabase::class.java, "cmon-money.db").build()
+    }
+
+    val money: MoneyRepository by lazy {
+        MoneyRepository(this, database, requireNotNull(supabase))
     }
 }

@@ -1,0 +1,160 @@
+@file:Suppress("ktlint:standard:function-naming")
+
+package com.cibi.money.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.cibi.money.data.Account
+import com.cibi.money.data.LegacyEntry
+import com.cibi.money.data.MoneyRepository
+import com.cibi.money.data.Operation
+import com.cibi.money.data.balance
+import com.cibi.money.data.formatAmountMinor
+import com.cibi.money.data.totalIncome
+import com.cibi.money.data.totalSpent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+@Composable
+fun PhaseOneHome(
+    ownerId: String,
+    repository: MoneyRepository,
+    busy: Boolean,
+    message: String?,
+    lockEnabled: Boolean,
+    onSignOut: () -> Unit,
+    onLockChanged: (Boolean) -> Unit,
+    onMessage: (String?) -> Unit,
+) {
+    val accounts by remember(ownerId) { repository.accounts(ownerId) }.collectAsState(emptyList())
+    val categories by remember(ownerId) { repository.categories(ownerId) }.collectAsState(emptyList())
+    val operations by remember(ownerId) { repository.operations(ownerId) }.collectAsState(emptyList())
+    val legacy by remember(ownerId) { repository.legacyEntries(ownerId) }.collectAsState(emptyList())
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf("Home") }
+    val submit: (suspend () -> Unit) -> Unit = { action -> submit(scope, onMessage, action) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("Home", "Entries", "Accounts", "Categories", "Settings").forEach { title ->
+                FilterChip(selected = tab == title, onClick = { tab = title }, label = { Text(title) })
+            }
+        }
+        if (message != null) Text(message, color = Apple.colors.red, modifier = Modifier.padding(horizontal = 24.dp))
+        when (tab) {
+            "Home" -> OverviewScreen(accounts, operations, legacy, onAdd = { tab = "Entries" }, onAccounts = { tab = "Accounts" })
+            "Entries" -> EntriesScreen(ownerId, accounts, categories, operations, legacy, repository, submit)
+            "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit)
+            "Categories" -> CategoriesScreen(ownerId, categories, repository, submit)
+            else ->
+                SettingsScreen(busy, lockEnabled, onSignOut, onLockChanged, onRefresh = {
+                    repository.scheduleSync(androidx.work.ExistingWorkPolicy.KEEP)
+                    onMessage("Sync requested. Pending changes will upload when connected.")
+                })
+        }
+    }
+}
+
+private fun submit(
+    scope: CoroutineScope,
+    onMessage: (String?) -> Unit,
+    action: suspend () -> Unit,
+) {
+    scope.launch {
+        try {
+            action()
+            onMessage(null)
+        } catch (error: Exception) {
+            onMessage(error.message ?: "Could not save the change.")
+        }
+    }
+}
+
+@Composable
+private fun OverviewScreen(
+    accounts: List<Account>,
+    operations: List<Operation>,
+    legacy: List<LegacyEntry>,
+    onAdd: () -> Unit,
+    onAccounts: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Cmon", style = MaterialTheme.typography.headlineLarge)
+        Text("Available across accounts", color = Apple.colors.secondaryLabel)
+        Text(
+            formatAmountMinor(
+                accounts
+                    .filter {
+                        it.archivedAt == null
+                    }.sumOf { balance(it, operations) },
+            ),
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Text("Income ${formatAmountMinor(totalIncome(operations))}  ·  Spent ${formatAmountMinor(totalSpent(operations))}")
+        Spacer(Modifier.height(8.dp))
+        if (accounts.isEmpty()) {
+            Text("Add a bank, cash, or wallet account with its current balance to start tracking.")
+            PrimaryButton(onClick = onAccounts) { Text("Add account") }
+        } else {
+            PrimaryButton(onClick = onAdd) { Text("Record money movement") }
+            accounts.filter { it.archivedAt == null }.forEach { account ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(account.name)
+                    Text(formatAmountMinor(balance(account, operations)))
+                }
+            }
+        }
+        if (legacy.isNotEmpty()) {
+            Text(
+                "${legacy.size} earlier entries are preserved as history. They do not change today's opening balances.",
+                color = Apple.colors.secondaryLabel,
+            )
+        }
+        if (operations.any { it.pending }) Text("Some changes are waiting to sync.", color = Apple.colors.secondaryLabel)
+        if (operations.any { it.conflict } ||
+            accounts.any { it.conflict }
+        ) {
+            Text("Review sync conflicts in Entries or Accounts.", color = Apple.colors.red)
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    busy: Boolean,
+    lockEnabled: Boolean,
+    onSignOut: () -> Unit,
+    onLockChanged: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        TintedButton(onClick = { onLockChanged(!lockEnabled) }) { Text(if (lockEnabled) "Turn off app lock" else "Turn on app lock") }
+        Text("When enabled, Cmon asks for your phone lock after five minutes away.", color = Apple.colors.secondaryLabel)
+        TintedButton(onClick = onRefresh) { Text("Sync now") }
+        PrimaryButton(onClick = onSignOut, enabled = !busy) { Text("Sign out") }
+    }
+}

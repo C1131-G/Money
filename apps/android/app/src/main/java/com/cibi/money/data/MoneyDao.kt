@@ -1,0 +1,118 @@
+package com.cibi.money.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MoneyDao {
+    @Query("SELECT * FROM accounts WHERE ownerId = :ownerId ORDER BY name")
+    fun accounts(ownerId: String): Flow<List<Account>>
+
+    @Query("SELECT * FROM categories WHERE ownerId = :ownerId ORDER BY kind, name")
+    fun categories(ownerId: String): Flow<List<Category>>
+
+    @Query("SELECT * FROM operations WHERE ownerId = :ownerId ORDER BY entryDate DESC, createdAt DESC")
+    fun operations(ownerId: String): Flow<List<Operation>>
+
+    @Query("SELECT * FROM legacy_entries WHERE ownerId = :ownerId ORDER BY entryDate DESC")
+    fun legacyEntries(ownerId: String): Flow<List<LegacyEntry>>
+
+    @Query("SELECT * FROM operations WHERE ownerId = :ownerId")
+    suspend fun allOperations(ownerId: String): List<Operation>
+
+    @Query("SELECT * FROM accounts WHERE id = :id AND ownerId = :ownerId")
+    suspend fun account(
+        id: String,
+        ownerId: String,
+    ): Account?
+
+    @Query("SELECT * FROM categories WHERE id = :id AND ownerId = :ownerId")
+    suspend fun category(
+        id: String,
+        ownerId: String,
+    ): Category?
+
+    @Query("SELECT * FROM operations WHERE id = :id AND ownerId = :ownerId")
+    suspend fun operation(
+        id: String,
+        ownerId: String,
+    ): Operation?
+
+    @Query("SELECT * FROM outbox WHERE ownerId = :ownerId ORDER BY sequence")
+    suspend fun commands(ownerId: String): List<OutboxCommand>
+
+    @Query("SELECT COUNT(*) FROM outbox WHERE ownerId = :ownerId AND recordId = :id")
+    suspend fun pendingCount(
+        ownerId: String,
+        id: String,
+    ): Int
+
+    @Query("SELECT COUNT(*) FROM outbox WHERE ownerId = :ownerId")
+    suspend fun pendingCount(ownerId: String): Int
+
+    @Query("SELECT COUNT(*) FROM outbox WHERE ownerId = :ownerId AND recordId = :id AND conflict = 1")
+    suspend fun conflictCount(
+        ownerId: String,
+        id: String,
+    ): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(account: Account)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(category: Category)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(operation: Operation)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(entry: LegacyEntry)
+
+    @Insert
+    suspend fun enqueue(command: OutboxCommand)
+
+    @Query("DELETE FROM outbox WHERE sequence = :sequence")
+    suspend fun removeCommand(sequence: Long)
+
+    @Query("DELETE FROM outbox WHERE ownerId = :ownerId AND recordId = :recordId")
+    suspend fun removeCommands(
+        ownerId: String,
+        recordId: String,
+    )
+
+    @Query("UPDATE outbox SET conflict = 1 WHERE sequence = :sequence")
+    suspend fun markConflict(sequence: Long)
+
+    @Query("DELETE FROM accounts WHERE ownerId = :ownerId")
+    suspend fun clearAccounts(ownerId: String)
+
+    @Query("DELETE FROM categories WHERE ownerId = :ownerId")
+    suspend fun clearCategories(ownerId: String)
+
+    @Query("DELETE FROM operations WHERE ownerId = :ownerId")
+    suspend fun clearOperations(ownerId: String)
+
+    @Query("DELETE FROM legacy_entries WHERE ownerId = :ownerId")
+    suspend fun clearLegacy(ownerId: String)
+
+    @Query("DELETE FROM accounts WHERE id = :id AND ownerId = :ownerId")
+    suspend fun deleteAccount(
+        id: String,
+        ownerId: String,
+    )
+
+    @Query("DELETE FROM categories WHERE id = :id AND ownerId = :ownerId")
+    suspend fun deleteCategory(
+        id: String,
+        ownerId: String,
+    )
+
+    @Query("DELETE FROM operations WHERE id = :id AND ownerId = :ownerId")
+    suspend fun deleteOperation(
+        id: String,
+        ownerId: String,
+    )
+}

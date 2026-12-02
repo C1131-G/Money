@@ -33,4 +33,12 @@ fun parseAmountMinor(text: String): Long? =
         if (amount.signum() <= 0) null else amount.movePointRight(2).longValueExact()
     }.getOrNull()
 
-fun formatAmountMinor(amountMinor: Long): String = "₹" + BigDecimal.valueOf(amountMinor, 2).toPlainString()
+fun parseSignedAmountMinor(text: String): Long? =
+    runCatching { BigDecimal(text.trim()).setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact() }.getOrNull()
+
+fun formatAmountMinor(amountMinor: Long): String =
+    if (amountMinor < 0) {
+        "−₹" + BigDecimal.valueOf(amountMinor, 2).abs().toPlainString()
+    } else {
+        "₹" + BigDecimal.valueOf(amountMinor, 2).toPlainString()
+    }
