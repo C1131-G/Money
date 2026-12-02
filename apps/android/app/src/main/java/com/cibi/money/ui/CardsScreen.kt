@@ -2,6 +2,7 @@
 
 package com.cibi.money.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,7 +77,7 @@ fun CardsScreen(
             Text("Statement day ${card.statementDay} · Payment day ${card.dueDay}", color = Apple.colors.secondaryLabel)
             if (card.pending) Text(if (card.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
             if (!card.deleted) {
-                Row {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton(onClick = { recording = card }) { Text("Record movement") }
                     TextButton(onClick = { editing = card }) { Text("Edit details") }
                     TextButton(onClick = { deleting = card }) { Text("Delete") }

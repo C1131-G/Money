@@ -2,6 +2,7 @@
 
 package com.cibi.money.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,7 +70,7 @@ fun DebtsScreen(
             }
             if (debt.pending) Text(if (debt.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
             if (!debt.deleted) {
-                Row {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton(onClick = { recording = debt }) { Text("Record movement") }
                     TextButton(onClick = { editing = debt }) { Text("Edit details") }
                     TextButton(onClick = { deleting = debt }) { Text("Delete") }
