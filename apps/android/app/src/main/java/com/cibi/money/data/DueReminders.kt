@@ -1,0 +1,38 @@
+package com.cibi.money.data
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+data class DueReminder(
+    val key: String,
+    val title: String,
+    val detail: String,
+)
+
+fun dueReminders(
+    today: LocalDate,
+    advanceDays: Int,
+    debts: List<Debt>,
+    cards: List<Card>,
+    operations: List<Operation>,
+): List<DueReminder> {
+    if (advanceDays < 0) return emptyList()
+    val due = mutableListOf<DueReminder>()
+    val currentOperations = operations.filter { it.entryDate <= today.toString() }
+    debts.filter { !it.deleted && it.dueOn != null }.forEach { debt ->
+        val date = LocalDate.parse(requireNotNull(debt.dueOn))
+        val days = ChronoUnit.DAYS.between(today, date).toInt()
+        if (days in setOf(0, advanceDays) && outstanding(debt, currentOperations) > 0) {
+            due += DueReminder("debt:${debt.id}:$date:$days", "${debt.name} payment due", "${formatAmountMinor(outstanding(debt, currentOperations))} due $date")
+        }
+    }
+    cards.filter { !it.deleted }.forEach { card ->
+        val date = cardDueDate(card, today)
+        val days = ChronoUnit.DAYS.between(today, date).toInt()
+        val billed = cardBilledAmount(card, currentOperations, today)
+        if (days in setOf(0, advanceDays) && billed > 0) {
+            due += DueReminder("card:${card.id}:$date:$days", "${card.name} card payment due", "${formatAmountMinor(billed)} due $date")
+        }
+    }
+    return due
+}

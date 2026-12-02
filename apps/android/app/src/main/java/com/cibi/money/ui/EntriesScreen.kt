@@ -2,6 +2,8 @@
 
 package com.cibi.money.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +49,13 @@ fun EntriesScreen(
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
 ) {
+    val receipts by remember(ownerId) { repository.receipts.receipts(ownerId) }.collectAsState(emptyList())
+    var receiptOperationId by remember { mutableStateOf<String?>(null) }
+    val pickReceipt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val operationId = receiptOperationId
+        if (uri != null && operationId != null) submit { repository.receipts.add(ownerId, operationId, uri) }
+        receiptOperationId = null
+    }
     var editing by remember { mutableStateOf<Operation?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Operation?>(null) }
@@ -159,6 +169,10 @@ fun EntriesScreen(
                 operation.debtId?.let(debtNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
                 operation.cardId?.let(cardNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
                 if (operation.note.isNotBlank()) Text(operation.note)
+                ReceiptControls(operation.id, receipts, repository, submit) { operationId ->
+                    receiptOperationId = operationId
+                    pickReceipt.launch(arrayOf("image/*", "application/pdf"))
+                }
                 if (operation.pending) {
                     Text(
                         if (operation.conflict) "Sync conflict" else "Pending sync",
@@ -210,7 +224,7 @@ fun EntriesScreen(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete entry?") },
-            text = { Text("This removes it from balances and spending totals.") },
+            text = { Text("This removes it from balances and spending totals, and deletes its receipts.") },
             confirmButton = {
                 TextButton(onClick = {
                     submit { repository.deleteOperation(operation) }

@@ -68,7 +68,10 @@ class MainActivity : FragmentActivity() {
                             preferences.edit().putString("owner-id", user).apply()
                             signingIn = false
                             loading = false
-                            if (user != null) app.money.scheduleSync(ExistingWorkPolicy.KEEP)
+                            if (user != null) {
+                                app.money.scheduleSync(ExistingWorkPolicy.KEEP)
+                                app.money.scheduleReminders()
+                            }
                             maybeAutoUnlock()
                         }
                         is SessionStatus.NotAuthenticated -> {

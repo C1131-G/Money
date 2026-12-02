@@ -8,6 +8,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
 
 class MoneyApplication : Application() {
     val supabase: SupabaseClient? by lazy {
@@ -17,6 +18,7 @@ class MoneyApplication : Application() {
             createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) {
                 install(Auth)
                 install(Postgrest)
+                install(Storage)
             }
         }
     }
@@ -26,6 +28,7 @@ class MoneyApplication : Application() {
             .databaseBuilder(this, MoneyDatabase::class.java, "cmon-money.db")
             .addMigrations(MoneyDatabase.MIGRATION_1_2)
             .addMigrations(MoneyDatabase.MIGRATION_2_3)
+            .addMigrations(MoneyDatabase.MIGRATION_3_4)
             .build()
     }
 

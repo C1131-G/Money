@@ -2,6 +2,12 @@
 
 package com.cibi.money.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Card
@@ -67,7 +74,7 @@ fun PhaseOneHome(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("Home", "Entries", "Debts", "Cards", "Budgets", "Accounts", "Categories", "Settings").forEach { title ->
+            listOf("Home", "Entries", "Reports", "Debts", "Cards", "Budgets", "Accounts", "Categories", "Settings").forEach { title ->
                 FilterChip(selected = tab == title, onClick = { tab = title }, label = { Text(title) })
             }
         }
@@ -79,13 +86,14 @@ fun PhaseOneHome(
                         "Accounts"
                 })
             "Entries" -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
+            "Reports" -> ReportsScreen(accounts, categories, budgets, debts, cards, operations)
             "Debts" -> DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit)
             "Cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit)
             "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit)
             "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit)
             "Categories" -> CategoriesScreen(ownerId, categories, repository, submit)
             else ->
-                SettingsScreen(busy, lockEnabled, onSignOut, onLockChanged, onRefresh = {
+                SettingsScreen(ownerId, repository, busy, lockEnabled, onSignOut, onLockChanged, onRefresh = {
                     repository.scheduleSync(androidx.work.ExistingWorkPolicy.KEEP)
                     onMessage("Sync requested. Pending changes will upload when connected.")
                 })
@@ -167,16 +175,39 @@ private fun OverviewScreen(
 
 @Composable
 private fun SettingsScreen(
+    ownerId: String,
+    repository: MoneyRepository,
     busy: Boolean,
     lockEnabled: Boolean,
     onSignOut: () -> Unit,
     onLockChanged: (Boolean) -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("cmon-reminders", Context.MODE_PRIVATE) }
+    var reminderDays by remember(ownerId) { mutableStateOf(preferences.getInt("days:$ownerId", 3).toString()) }
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) repository.scheduleReminders()
+    }
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         TintedButton(onClick = { onLockChanged(!lockEnabled) }) { Text(if (lockEnabled) "Turn off app lock" else "Turn on app lock") }
         Text("When enabled, Cmon asks for your phone lock after five minutes away.", color = Apple.colors.secondaryLabel)
+        ChoiceField(
+            "Due reminders",
+            reminderDays,
+            listOf("-1" to "Off", "1" to "1 day and due date", "3" to "3 days and due date", "7" to "7 days and due date"),
+        ) { selected ->
+            reminderDays = selected
+            preferences.edit().putInt("days:$ownerId", selected.toInt()).apply()
+            if (selected != "-1") {
+                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    repository.scheduleReminders()
+                }
+            }
+        }
         TintedButton(onClick = onRefresh) { Text("Sync now") }
         PrimaryButton(onClick = onSignOut, enabled = !busy) { Text("Sign out") }
     }

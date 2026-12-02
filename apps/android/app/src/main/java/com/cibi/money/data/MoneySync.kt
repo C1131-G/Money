@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 class MoneySync(
     private val database: MoneyDatabase,
     private val client: SupabaseClient,
+    private val receipts: ReceiptRepository,
 ) {
     private val mutex = Mutex()
     private val dao get() = database.money()
@@ -51,6 +52,7 @@ class MoneySync(
                 }
             }
             pull(ownerId)
+            receipts.sync(ownerId)
         }
 
     private suspend fun markRecordConflict(command: OutboxCommand) {

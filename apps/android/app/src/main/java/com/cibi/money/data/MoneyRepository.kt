@@ -6,6 +6,7 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.github.jan.supabase.SupabaseClient
 import kotlinx.serialization.json.JsonObject
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 class MoneyRepository(
     private val context: Context,
@@ -20,8 +22,24 @@ class MoneyRepository(
     client: SupabaseClient,
 ) {
     private val dao = database.money()
-    val sync = MoneySync(database, client)
+    val receipts = ReceiptRepository(context, database, client) { scheduleSync() }
+    val sync = MoneySync(database, client, receipts)
     val phaseTwo = DebtCardRepository(database) { scheduleSync() }
+
+    fun databaseDao() = database.money()
+
+    fun scheduleReminders() {
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "cmon-due-reminders",
+            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<DueReminderWorker>(1, TimeUnit.DAYS).build(),
+        )
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "cmon-due-reminders-now",
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<DueReminderWorker>().build(),
+        )
+    }
 
     fun accounts(ownerId: String) = dao.accounts(ownerId)
 
@@ -61,7 +79,7 @@ class MoneyRepository(
 
     fun legacyEntries(ownerId: String) = dao.legacyEntries(ownerId)
 
-    suspend fun pendingCount(ownerId: String) = dao.pendingCount(ownerId)
+    suspend fun pendingCount(ownerId: String) = dao.pendingCount(ownerId) + dao.pendingReceiptCount(ownerId)
 
     suspend fun addAccount(
         ownerId: String,
@@ -162,7 +180,10 @@ class MoneyRepository(
         scheduleSync()
     }
 
-    suspend fun deleteOperation(operation: Operation) = saveOperation(operation.copy(deleted = true))
+    suspend fun deleteOperation(operation: Operation) {
+        saveOperation(operation.copy(deleted = true))
+        receipts.deleteForOperation(operation.ownerId, operation.id)
+    }
 
     suspend fun reconcile(
         ownerId: String,
