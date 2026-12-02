@@ -29,12 +29,14 @@ class MoneySync(
                 try {
                     client.postgrest.rpc(
                         "money_apply_change",
-                        ChangeRequest(
-                            command.commandId,
-                            command.entity,
-                            Json.parseToJsonElement(command.payload) as JsonObject,
-                            command.expectedRevision,
-                        ),
+                        Json.encodeToJsonElement(
+                            ChangeRequest(
+                                command.commandId,
+                                command.entity,
+                                Json.parseToJsonElement(command.payload) as JsonObject,
+                                command.expectedRevision,
+                            ),
+                        ) as JsonObject,
                     )
                     database.withTransaction { dao.removeCommand(command.sequence) }
                 } catch (error: Exception) {

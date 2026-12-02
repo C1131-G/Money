@@ -106,10 +106,7 @@ private fun OverviewScreen(
         Text("Available across accounts", color = Apple.colors.secondaryLabel)
         Text(
             formatAmountMinor(
-                accounts
-                    .filter {
-                        it.archivedAt == null
-                    }.sumOf { balance(it, operations) },
+                accounts.sumOf { balance(it, operations) },
             ),
             style = MaterialTheme.typography.headlineMedium,
         )

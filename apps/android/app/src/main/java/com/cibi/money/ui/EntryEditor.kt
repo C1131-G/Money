@@ -125,6 +125,7 @@ fun EntryEditor(
                         "Payment method",
                         method,
                         listOf(
+                            "none" to "Not specified",
                             "cash" to "Cash",
                             "upi" to "UPI",
                             "debit_card" to "Debit card",
@@ -132,7 +133,7 @@ fun EntryEditor(
                             "wallet" to "Wallet",
                             "other" to "Other",
                         ),
-                    ) { method = it }
+                    ) { method = if (it == "none") null else it }
                 }
                 AppleTextField(
                     date,

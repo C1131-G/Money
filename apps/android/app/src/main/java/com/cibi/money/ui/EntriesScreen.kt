@@ -65,9 +65,9 @@ fun EntriesScreen(
                     search.isBlank() ||
                         listOfNotNull(
                             operation.note,
-                            accountNames[operation.fromAccountId],
-                            accountNames[operation.toAccountId],
-                            categoryNames[operation.categoryId],
+                            operation.fromAccountId?.let(accountNames::get),
+                            operation.toAccountId?.let(accountNames::get),
+                            operation.categoryId?.let(categoryNames::get),
                         ).any { it.contains(search, ignoreCase = true) }
                 )
         }
@@ -76,7 +76,7 @@ fun EntriesScreen(
             Text("Entries", style = MaterialTheme.typography.headlineMedium)
             TintedButton(
                 onClick = { adding = true },
-                enabled = accounts.any { it.archivedAt == null } && categories.isNotEmpty(),
+                enabled = accounts.any { it.archivedAt == null } && categories.any { it.archivedAt == null },
             ) { Text("Add") }
         }
         AppleTextField(search, {
@@ -120,9 +120,12 @@ fun EntriesScreen(
                     }
                     Text(
                         operation.entryDate + " · " +
-                            listOfNotNull(accountNames[operation.fromAccountId], accountNames[operation.toAccountId]).joinToString(" → "),
+                            listOfNotNull(
+                                operation.fromAccountId?.let(accountNames::get),
+                                operation.toAccountId?.let(accountNames::get),
+                            ).joinToString(" → "),
                     )
-                    categoryNames[operation.categoryId]?.let { Text(it, color = Apple.colors.secondaryLabel) }
+                    operation.categoryId?.let(categoryNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
                     if (operation.note.isNotBlank()) Text(operation.note)
                     if (operation.pending) {
                         Text(

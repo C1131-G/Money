@@ -1,6 +1,6 @@
 # Cmon
 
-Native Android money tracker built with Kotlin, Jetpack Compose, Supabase, and the same sign-in design as the Task app. It has a separate Android application ID (`com.cibi.money`) and a separate `money_entries` table. The Task app's tables are untouched.
+Native Android money tracker built with Kotlin, Jetpack Compose, Supabase, and the same sign-in design as the Task app. It has a separate Android application ID (`com.cibi.money`) and its own money tables. The Task app's tables are untouched.
 
 ## Build
 
@@ -13,14 +13,21 @@ pnpm check
 
 Set `MONEY_SUPABASE_URL` and `MONEY_SUPABASE_PUBLISHABLE_KEY` to the **same** project URL and publishable key as the Task app. These are build-time variables. Use a publishable key, never a service-role key. The same existing Supabase email and password signs in to both apps.
 
-Apply `supabase/migrations/20261202000000_money_entries.sql` to that project before saving entries. Row level security restricts each entry to its owner. Amounts are stored as integer minor units; this starter screen uses INR.
+Apply the SQL migrations in `supabase/migrations` to the linked project. The phase 1 migration adds user-scoped accounts, categories, operations, command IDs, and operation history. Row level security restricts each record to its owner; writes run through the authenticated `money_apply_change` function, which checks revisions and prevents duplicate retries. Amounts are stored as integer minor units in INR.
 
-The earlier SQL files in `supabase/migrations` are the existing Task project migration history. They are included so the Supabase CLI can compare this repository with the shared project; they were already applied and were not run again during Cmon setup.
+The Task SQL files in `supabase/migrations` are the shared project's existing migration history. They are included so the Supabase CLI can compare this repository with that project; they were already applied and were not run again during Cmon setup.
+
+## Phase 1 tracking
+
+Add bank, cash, and stored-balance wallet accounts with their actual balance today. Record categorized income, expenses, refunds, transfers, and balance adjustments. Every entry has an account and date; payment method and note are optional. Search and filter entries, edit or delete mistakes, rename or archive categories, and reconcile an account against its real balance.
+
+The app writes changes to Room first and queues network-constrained WorkManager sync. Pending changes remain visible offline. Conflicting edits across phones require **Keep mine** or **Use cloud**; the app does not silently overwrite either version. Sign-out waits for pending changes. You can enable device authentication when reopening Cmon after five minutes away.
+
+Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Budgets, loans, credit cards, reports, and attachments are later phases.
 
 ## CI and release
 
-GitHub Actions runs formatting, Android Lint, unit tests, and a debug build on pushes and pull requests. On `main`, it also builds a signed APK and publishes `cmon-0.1.0.apk` to a GitHub release. Configure repository variables `MONEY_SUPABASE_URL` and `MONEY_SUPABASE_PUBLISHABLE_KEY`, and secrets `MONEY_RELEASE_KEYSTORE_BASE64`, `MONEY_RELEASE_STORE_PASSWORD`, `MONEY_RELEASE_KEY_ALIAS`, and `MONEY_RELEASE_KEY_PASSWORD`. Never commit signing material.
+GitHub Actions runs formatting, Android Lint, unit tests, a debug build, and an emulator storage test on pushes and pull requests. On `main`, it also builds a signed APK and publishes the versioned APK to a GitHub release. Configure repository variables `MONEY_SUPABASE_URL` and `MONEY_SUPABASE_PUBLISHABLE_KEY`, and secrets `MONEY_RELEASE_KEYSTORE_BASE64`, `MONEY_RELEASE_STORE_PASSWORD`, `MONEY_RELEASE_KEY_ALIAS`, and `MONEY_RELEASE_KEY_PASSWORD`. Never commit signing material.
 
 The release key is stored locally at `D:\CIBI\Personal\Cmon-release-key.jks`, with its password protected for the current Windows account at `D:\CIBI\Personal\Cmon-release-password.dpapi`. Back up both securely; losing the key prevents updates signed with the same app identity.
 
-The app currently provides sign in, a balance, income and expense entries, refresh, and sign out. It reads and writes directly to Supabase, so entry changes require a connection.
