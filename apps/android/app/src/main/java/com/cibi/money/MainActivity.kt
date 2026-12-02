@@ -111,7 +111,7 @@ class MainActivity : FragmentActivity() {
                 onSignIn = ::signIn,
                 onSignOut = ::signOut,
                 onUnlock = ::unlock,
-                onLockChanged = ::setLockEnabled,
+                onLockChanged = ::changeLockSetting,
                 onMessage = { message = it },
             )
         }
@@ -178,7 +178,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun setLockEnabled(enabled: Boolean) {
+    private fun changeLockSetting(enabled: Boolean) {
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (enabled && !keyguard.isDeviceSecure) {
             message = "Set a phone screen lock before enabling Cmon lock."
