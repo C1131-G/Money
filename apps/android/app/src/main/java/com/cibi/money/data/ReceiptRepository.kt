@@ -82,9 +82,11 @@ class ReceiptRepository(
     suspend fun sync(ownerId: String) {
         pull(ownerId)
         dao.pendingReceipts(ownerId).forEach { receipt ->
-            when (receipt.state) {
-                "upload" -> upload(receipt)
-                "delete", "cancel" -> remove(receipt)
+            val parent = dao.operation(receipt.operationId, ownerId)
+            when {
+                receipt.state == "upload" && parent?.deleted != false -> remove(receipt.copy(state = "cancel"))
+                receipt.state == "upload" -> upload(receipt)
+                receipt.state in setOf("delete", "cancel") -> remove(receipt)
             }
         }
         pull(ownerId)

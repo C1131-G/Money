@@ -47,7 +47,7 @@ fun ReportsScreen(
 ) {
     val context = LocalContext.current
     var monthText by remember { mutableStateOf(YearMonth.now().toString()) }
-    var selected by remember { mutableStateOf<List<Operation>?>(null) }
+    var selected by remember { mutableStateOf<Set<String>?>(null) }
     val month = runCatching { YearMonth.parse(monthText) }.getOrNull()
     val report = month?.let { monthlyReport(it, accounts, categories, budgets, debts, cards, operations) }
     val export =
@@ -76,8 +76,7 @@ fun ReportsScreen(
             TintedButton(onClick = { export.launch("cmon-${report.month}.csv") }) { Text("Export CSV") }
         }
         ReportRow("Income", report.incomeMinor, report.entries.filter { it.kind in setOf("income", "debt_interest_received") }) {
-            selected =
-                it
+            selected = it.map(Operation::id).toSet()
         }
         ReportRow(
             "Spending",
@@ -85,7 +84,7 @@ fun ReportsScreen(
             report.entries.filter {
                 it.kind in setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
             },
-        ) { selected = it }
+        ) { selected = it.map(Operation::id).toSet() }
         Text("Budget ${formatAmountMinor(report.budgetLimitMinor)} · Used ${formatAmountMinor(report.budgetSpentMinor)}")
         Text("Budget remaining ${formatAmountMinor(report.budgetLimitMinor - report.budgetSpentMinor)}")
         report.budgetLines.forEach { line ->
@@ -93,7 +92,7 @@ fun ReportsScreen(
                 Modifier
                     .fillMaxWidth()
                     .clickable {
-                        selected = line.entries
+                        selected = line.entries.map(Operation::id).toSet()
                     }.padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -101,11 +100,12 @@ fun ReportsScreen(
                 Text("${formatAmountMinor(line.spentMinor)} / ${formatAmountMinor(line.limitMinor)}")
             }
         }
-        ReportSection("Categories", report.categories) { selected = it }
-        ReportSection("Accounts at month end", report.accountBalances) { selected = it }
-        ReportSection("Debts at month end", report.debtBalances) { selected = it }
-        ReportSection("Cards owed at month end", report.cardBalances) { selected = it }
-        selected?.let { entries ->
+        ReportSection("Categories", report.categories) { selected = it.map(Operation::id).toSet() }
+        ReportSection("Accounts at month end", report.accountBalances) { selected = it.map(Operation::id).toSet() }
+        ReportSection("Debts at month end", report.debtBalances) { selected = it.map(Operation::id).toSet() }
+        ReportSection("Cards owed at month end", report.cardBalances) { selected = it.map(Operation::id).toSet() }
+        selected?.let { ids ->
+            val entries = report.entries.filter { it.id in ids }
             HorizontalDivider()
             Text("Matching entries", style = MaterialTheme.typography.titleLarge)
             if (entries.isEmpty()) Text("No entries in this month.")
