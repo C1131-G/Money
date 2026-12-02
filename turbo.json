@@ -1,0 +1,25 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [".editorconfig", "scripts/gradle.mjs"],
+  "globalPassThroughEnv": ["ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME", "ROUTINE_SUPABASE_URL", "ROUTINE_SUPABASE_PUBLISHABLE_KEY"],
+  "tasks": {
+    "build": {
+      "outputs": ["app/build/outputs/**"]
+    },
+    "test": {
+      "outputs": ["app/build/test-results/**"]
+    },
+    "lint": {
+      "outputs": ["app/build/reports/lint-results-*.html", "app/build/reports/lint-results-*.xml"]
+    },
+    "format:check": {
+      "outputs": []
+    },
+    "format": {
+      "cache": false
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}

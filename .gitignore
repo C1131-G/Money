@@ -1,0 +1,12 @@
+node_modules/
+.turbo/
+.gradle/
+**/build/
+**/local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+.DS_Store
+.audit-artifacts/
+supabase/.temp/

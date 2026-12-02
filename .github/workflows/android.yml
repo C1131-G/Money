@@ -1,0 +1,96 @@
+name: Android checks and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Check formatting, lint, tests, and build
+        env:
+          MONEY_SUPABASE_URL: ${{ vars.MONEY_SUPABASE_URL }}
+          MONEY_SUPABASE_PUBLISHABLE_KEY: ${{ vars.MONEY_SUPABASE_PUBLISHABLE_KEY }}
+        run: pnpm check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmon-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/*.apk
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare signing key
+        env:
+          MONEY_RELEASE_KEYSTORE_BASE64: ${{ secrets.MONEY_RELEASE_KEYSTORE_BASE64 }}
+          MONEY_RELEASE_STORE_PASSWORD: ${{ secrets.MONEY_RELEASE_STORE_PASSWORD }}
+          MONEY_RELEASE_KEY_ALIAS: ${{ secrets.MONEY_RELEASE_KEY_ALIAS }}
+          MONEY_RELEASE_KEY_PASSWORD: ${{ secrets.MONEY_RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in MONEY_RELEASE_KEYSTORE_BASE64 MONEY_RELEASE_STORE_PASSWORD MONEY_RELEASE_KEY_ALIAS MONEY_RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "Missing release signing secret: $name"; exit 1; fi
+          done
+          printf '%s' "$MONEY_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cmon-release.jks"
+      - name: Build and verify signed APK
+        env:
+          MONEY_SUPABASE_URL: ${{ vars.MONEY_SUPABASE_URL }}
+          MONEY_SUPABASE_PUBLISHABLE_KEY: ${{ vars.MONEY_SUPABASE_PUBLISHABLE_KEY }}
+          MONEY_RELEASE_STORE_FILE: ${{ runner.temp }}/cmon-release.jks
+          MONEY_RELEASE_STORE_PASSWORD: ${{ secrets.MONEY_RELEASE_STORE_PASSWORD }}
+          MONEY_RELEASE_KEY_ALIAS: ${{ secrets.MONEY_RELEASE_KEY_ALIAS }}
+          MONEY_RELEASE_KEY_PASSWORD: ${{ secrets.MONEY_RELEASE_KEY_PASSWORD }}
+        run: |
+          cd apps/android
+          ./gradlew :app:assembleRelease --no-daemon
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cmon-signed-release-apk
+          path: apps/android/app/build/outputs/apk/release/app-release.apk
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP 'versionName = "\K[^"]+' apps/android/app/build.gradle.kts)
+          apk="cmon-$version.apk"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "$apk"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            gh release upload "v$version" "$apk" --clobber
+          else
+            gh release create "v$version" "$apk" --title "Cmon $version" --notes "$(git log -1 --format=%B)" --target "$GITHUB_SHA" --latest
+          fi

@@ -1,0 +1,16 @@
+{
+  "name": "money-android-monorepo",
+  "private": true,
+  "packageManager": "pnpm@12.9.1",
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "format": "turbo run format",
+    "format:check": "turbo run format:check",
+    "test": "turbo run test",
+    "check": "pnpm --filter @money/android check",
+    "clean": "turbo run clean",
+    "android": "pnpm --filter @money/android"
+  },
+  "devDependencies": { "turbo": "^2.8.0" }
+}

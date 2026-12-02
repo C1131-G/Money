@@ -1,0 +1,15 @@
+{
+  "name": "@money/android",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "node ../../scripts/gradle.mjs assembleDebug",
+    "lint": "node ../../scripts/gradle.mjs lintDebug",
+    "format": "node ../../scripts/gradle.mjs ktlintFormat",
+    "format:check": "node ../../scripts/gradle.mjs ktlintCheck",
+    "test": "node ../../scripts/gradle.mjs testDebugUnitTest",
+    "check": "node ../../scripts/gradle.mjs ktlintCheck lintDebug testDebugUnitTest assembleDebug",
+    "clean": "node ../../scripts/gradle.mjs clean",
+    "install:device": "node ../../scripts/gradle.mjs installDebug"
+  }
+}
