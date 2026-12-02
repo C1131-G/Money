@@ -14,6 +14,22 @@ interface MoneyDao {
     @Query("SELECT * FROM categories WHERE ownerId = :ownerId ORDER BY kind, name")
     fun categories(ownerId: String): Flow<List<Category>>
 
+    @Query("SELECT * FROM budgets WHERE ownerId = :ownerId ORDER BY month DESC")
+    fun budgets(ownerId: String): Flow<List<Budget>>
+
+    @Query("SELECT * FROM budgets WHERE ownerId = :ownerId AND categoryId = :categoryId AND month = :month LIMIT 1")
+    suspend fun budget(
+        ownerId: String,
+        categoryId: String,
+        month: String,
+    ): Budget?
+
+    @Query("SELECT * FROM budgets WHERE id = :id AND ownerId = :ownerId")
+    suspend fun budget(
+        id: String,
+        ownerId: String,
+    ): Budget?
+
     @Query("SELECT * FROM operations WHERE ownerId = :ownerId ORDER BY entryDate DESC, createdAt DESC")
     fun operations(ownerId: String): Flow<List<Operation>>
 
@@ -66,6 +82,9 @@ interface MoneyDao {
     suspend fun save(category: Category)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(budget: Budget)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(operation: Operation)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -106,6 +125,12 @@ interface MoneyDao {
 
     @Query("DELETE FROM categories WHERE id = :id AND ownerId = :ownerId")
     suspend fun deleteCategory(
+        id: String,
+        ownerId: String,
+    )
+
+    @Query("DELETE FROM budgets WHERE id = :id AND ownerId = :ownerId")
+    suspend fun deleteBudget(
         id: String,
         ownerId: String,
     )

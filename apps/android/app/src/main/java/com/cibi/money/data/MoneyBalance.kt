@@ -17,3 +17,17 @@ fun totalIncome(operations: List<Operation>) = operations.filter { !it.deleted &
 fun totalSpent(operations: List<Operation>) =
     operations.filter { !it.deleted && it.kind == "expense" }.sumOf { it.amountMinor } -
         operations.filter { !it.deleted && it.kind == "refund" }.sumOf { it.amountMinor }
+
+fun budgetSpent(
+    budget: Budget,
+    operations: List<Operation>,
+): Long =
+    operations
+        .filter { !it.deleted && it.categoryId == budget.categoryId && it.entryDate.startsWith(budget.month) }
+        .sumOf {
+            when (it.kind) {
+                "expense" -> it.amountMinor
+                "refund" -> -it.amountMinor
+                else -> 0L
+            }
+        }

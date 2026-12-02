@@ -11,6 +11,7 @@ import io.github.jan.supabase.SupabaseClient
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.LocalDate
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 class MoneyRepository(
@@ -24,6 +25,36 @@ class MoneyRepository(
     fun accounts(ownerId: String) = dao.accounts(ownerId)
 
     fun categories(ownerId: String) = dao.categories(ownerId)
+
+    fun budgets(ownerId: String) = dao.budgets(ownerId)
+
+    suspend fun setBudget(
+        ownerId: String,
+        categoryId: String,
+        month: String,
+        limitMinor: Long,
+    ) {
+        require(month.matches(Regex("\\d{4}-(0[1-9]|1[0-2])")))
+        require(limitMinor >= 0)
+        val category = requireNotNull(dao.category(categoryId, ownerId))
+        require(category.kind == "expense")
+        val previous = dao.budget(ownerId, categoryId, month)
+        val budget =
+            Budget(
+                id = previous?.id ?: UUID.nameUUIDFromBytes("$ownerId:$categoryId:$month".toByteArray(StandardCharsets.UTF_8)).toString(),
+                ownerId = ownerId,
+                categoryId = categoryId,
+                month = month,
+                limitMinor = limitMinor,
+                revision = (previous?.revision ?: 0) + 1,
+                pending = true,
+            )
+        database.withTransaction {
+            dao.save(budget)
+            dao.enqueue(command(ownerId, "budget", budget.id, previous?.revision ?: 0, budget.payload()))
+        }
+        scheduleSync()
+    }
 
     fun operations(ownerId: String) = dao.operations(ownerId)
 

@@ -57,6 +57,7 @@ class MoneySync(
         when (command.entity) {
             "account" -> dao.account(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "category" -> dao.category(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
+            "budget" -> dao.budget(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "operation" -> dao.operation(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
         }
     }
@@ -64,11 +65,13 @@ class MoneySync(
     suspend fun pull(ownerId: String) {
         val accounts = client.from("money_accounts").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteAccount>()
         val categories = client.from("money_categories").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteCategory>()
+        val budgets = client.from("money_budgets").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteBudget>()
         val operations = client.from("money_operations").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteOperation>()
         val legacy = client.from("money_entries").select { filter { eq("user_id", ownerId) } }.decodeList<MoneyEntry>()
         database.withTransaction {
             accounts.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }
             categories.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }
+            budgets.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }
             operations.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }
             legacy.forEach { dao.save(it.local()) }
         }
@@ -103,6 +106,16 @@ class MoneySync(
                 val local = dao.category(recordId, ownerId)
                 resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
             }
+            "budget" -> {
+                val remote =
+                    client
+                        .from("money_budgets")
+                        .select { filter { eq("id", recordId) } }
+                        .decodeList<RemoteBudget>()
+                        .firstOrNull()
+                val local = dao.budget(recordId, ownerId)
+                resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
+            }
             "operation" -> {
                 val remote =
                     client
@@ -131,17 +144,20 @@ class MoneySync(
                 when (local) {
                     is Account -> queueResolved(local.copy(revision = (remoteRevision ?: 0) + 1, conflict = false), remoteRevision ?: 0)
                     is Category -> queueResolved(local.copy(revision = (remoteRevision ?: 0) + 1, conflict = false), remoteRevision ?: 0)
+                    is Budget -> queueResolved(local.copy(revision = (remoteRevision ?: 0) + 1, conflict = false), remoteRevision ?: 0)
                     is Operation -> queueResolved(local.copy(revision = (remoteRevision ?: 0) + 1, conflict = false), remoteRevision ?: 0)
                 }
             } else {
                 when (remote) {
                     is Account -> dao.save(remote)
                     is Category -> dao.save(remote)
+                    is Budget -> dao.save(remote)
                     is Operation -> dao.save(remote)
                     null ->
                         when (local) {
                             is Account -> dao.deleteAccount(recordId, ownerId)
                             is Category -> dao.deleteCategory(recordId, ownerId)
+                            is Budget -> dao.deleteBudget(recordId, ownerId)
                             is Operation -> dao.deleteOperation(recordId, ownerId)
                         }
                 }
@@ -171,5 +187,13 @@ class MoneySync(
     ) {
         dao.save(record)
         dao.enqueue(MoneyRepository.command(record.ownerId, "operation", record.id, expectedRevision, record.payload()))
+    }
+
+    private suspend fun queueResolved(
+        record: Budget,
+        expectedRevision: Int,
+    ) {
+        dao.save(record)
+        dao.enqueue(MoneyRepository.command(record.ownerId, "budget", record.id, expectedRevision, record.payload()))
     }
 }

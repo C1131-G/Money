@@ -22,7 +22,10 @@ class MoneyApplication : Application() {
     }
 
     private val database by lazy {
-        Room.databaseBuilder(this, MoneyDatabase::class.java, "cmon-money.db").build()
+        Room
+            .databaseBuilder(this, MoneyDatabase::class.java, "cmon-money.db")
+            .addMigrations(MoneyDatabase.MIGRATION_1_2)
+            .build()
     }
 
     val money: MoneyRepository by lazy {

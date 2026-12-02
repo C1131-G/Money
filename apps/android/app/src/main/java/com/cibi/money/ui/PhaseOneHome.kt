@@ -48,6 +48,7 @@ fun PhaseOneHome(
 ) {
     val accounts by remember(ownerId) { repository.accounts(ownerId) }.collectAsState(emptyList())
     val categories by remember(ownerId) { repository.categories(ownerId) }.collectAsState(emptyList())
+    val budgets by remember(ownerId) { repository.budgets(ownerId) }.collectAsState(emptyList())
     val operations by remember(ownerId) { repository.operations(ownerId) }.collectAsState(emptyList())
     val legacy by remember(ownerId) { repository.legacyEntries(ownerId) }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
@@ -59,7 +60,7 @@ fun PhaseOneHome(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("Home", "Entries", "Accounts", "Categories", "Settings").forEach { title ->
+            listOf("Home", "Entries", "Budgets", "Accounts", "Categories", "Settings").forEach { title ->
                 FilterChip(selected = tab == title, onClick = { tab = title }, label = { Text(title) })
             }
         }
@@ -67,6 +68,7 @@ fun PhaseOneHome(
         when (tab) {
             "Home" -> OverviewScreen(accounts, operations, legacy, onAdd = { tab = "Entries" }, onAccounts = { tab = "Accounts" })
             "Entries" -> EntriesScreen(ownerId, accounts, categories, operations, legacy, repository, submit)
+            "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit)
             "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit)
             "Categories" -> CategoriesScreen(ownerId, categories, repository, submit)
             else ->

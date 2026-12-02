@@ -41,4 +41,18 @@ class MoneyBalanceTest {
         assertEquals(10_500, balance(bank, entries))
         assertEquals(0, totalIncome(entries))
     }
+
+    @Test
+    fun monthlyBudgetNetsRefundsAndIgnoresOtherMonthsAndCategories() {
+        val budget = Budget("budget", "owner", "food", "2026-12", 5_000)
+        val entries =
+            listOf(
+                operation("expense", 3_000, from = "bank").copy(categoryId = "food"),
+                operation("refund", 500, to = "bank").copy(categoryId = "food"),
+                operation("expense", 700, from = "bank").copy(categoryId = "other"),
+                operation("expense", 900, from = "bank").copy(categoryId = "food", entryDate = "2026-11-30"),
+                operation("expense", 200, from = "bank", deleted = true).copy(categoryId = "food"),
+            )
+        assertEquals(2_500, budgetSpent(budget, entries))
+    }
 }

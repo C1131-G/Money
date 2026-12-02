@@ -32,6 +32,14 @@ fun Category.payload(): JsonObject =
         archivedAt?.let { put("archived_at", it) }
     }
 
+fun Budget.payload(): JsonObject =
+    buildJsonObject {
+        put("id", id)
+        put("category_id", categoryId)
+        put("month", month)
+        put("limit_minor", limitMinor)
+    }
+
 fun Operation.payload(): JsonObject =
     buildJsonObject {
         put("id", id)

@@ -23,7 +23,7 @@ Add bank, cash, and stored-balance wallet accounts with their actual balance tod
 
 The app writes changes to Room first and queues network-constrained WorkManager sync. Pending changes remain visible offline. Conflicting edits across phones require **Keep mine** or **Use cloud**; the app does not silently overwrite either version. Sign-out waits for pending changes. You can enable device authentication when reopening Cmon after five minutes away.
 
-Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Budgets, loans, credit cards, reports, and attachments are later phases.
+Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Phase 1 also supports monthly expense category budgets with spent and remaining totals. Loans, credit cards, reports, and attachments are later phases.
 
 ## CI and release
 

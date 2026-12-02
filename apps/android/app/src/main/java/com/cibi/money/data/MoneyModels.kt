@@ -31,6 +31,18 @@ data class Category(
     val conflict: Boolean = false,
 )
 
+@Entity(tableName = "budgets")
+data class Budget(
+    @PrimaryKey val id: String,
+    val ownerId: String,
+    val categoryId: String,
+    val month: String,
+    val limitMinor: Long,
+    val revision: Int = 1,
+    val pending: Boolean = false,
+    val conflict: Boolean = false,
+)
+
 @Entity(tableName = "operations")
 data class Operation(
     @PrimaryKey val id: String,
@@ -95,6 +107,16 @@ data class RemoteCategory(
 )
 
 @Serializable
+data class RemoteBudget(
+    val id: String,
+    @SerialName("user_id") val ownerId: String,
+    @SerialName("category_id") val categoryId: String,
+    val month: String,
+    @SerialName("limit_minor") val limitMinor: Long,
+    val revision: Int,
+)
+
+@Serializable
 data class RemoteOperation(
     val id: String,
     @SerialName("user_id") val ownerId: String,
@@ -114,6 +136,8 @@ data class RemoteOperation(
 fun RemoteAccount.local() = Account(id, ownerId, name, kind, openingBalanceMinor, openedOn, archivedAt, revision)
 
 fun RemoteCategory.local() = Category(id, ownerId, name, kind, archivedAt, revision)
+
+fun RemoteBudget.local() = Budget(id, ownerId, categoryId, month.take(7), limitMinor, revision)
 
 fun RemoteOperation.local() =
     Operation(
