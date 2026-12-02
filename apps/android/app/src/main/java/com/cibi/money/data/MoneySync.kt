@@ -30,6 +30,7 @@ class MoneySync(
                     client.postgrest.rpc(
                         "money_apply_change",
                         Json.encodeToJsonElement(
+                            ChangeRequest.serializer(),
                             ChangeRequest(
                                 command.commandId,
                                 command.entity,
