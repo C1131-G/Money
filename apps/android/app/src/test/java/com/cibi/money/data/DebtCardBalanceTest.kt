@@ -43,9 +43,20 @@ class DebtCardBalanceTest {
                 entry("debt_interest_received", 100, debtId = lent.id),
             )
         assertEquals(9_500, outstanding(borrowed, entries))
+        assertEquals(DebtBreakdown(9_500, 0), debtBreakdown(borrowed, entries))
         assertEquals(6_000, outstanding(lent, entries))
         assertEquals(100, totalIncome(entries))
         assertEquals(500, totalSpent(entries))
+    }
+
+    @Test
+    fun partialRepaymentPaysInterestBeforePrincipal() {
+        val entries =
+            listOf(
+                entry("debt_interest_charge", 500, debtId = borrowed.id),
+                entry("debt_payment", 200, debtId = borrowed.id),
+            )
+        assertEquals(DebtBreakdown(10_000, 300), debtBreakdown(borrowed, entries))
     }
 
     @Test

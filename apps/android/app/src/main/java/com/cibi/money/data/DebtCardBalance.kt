@@ -3,21 +3,41 @@ package com.cibi.money.data
 import java.time.LocalDate
 import java.time.YearMonth
 
+data class DebtBreakdown(
+    val principalMinor: Long,
+    val interestMinor: Long,
+) {
+    val totalMinor get() = Math.addExact(principalMinor, interestMinor)
+}
+
+fun debtBreakdown(
+    debt: Debt,
+    operations: List<Operation>,
+): DebtBreakdown {
+    var principal = debt.openingMinor
+    var interest = 0L
+    operations
+        .filter { !it.deleted && it.debtId == debt.id }
+        .sortedWith(compareBy<Operation> { it.entryDate }.thenBy { it.createdAt }.thenBy { it.id })
+        .forEach { operation ->
+            when (operation.kind) {
+                "borrow", "lend" -> principal = Math.addExact(principal, operation.amountMinor)
+                "debt_interest_charge" -> interest = Math.addExact(interest, operation.amountMinor)
+                "debt_collection" -> principal = Math.subtractExact(principal, operation.amountMinor)
+                "debt_payment" -> {
+                    val interestPayment = minOf(interest.coerceAtLeast(0), operation.amountMinor)
+                    interest = Math.subtractExact(interest, interestPayment)
+                    principal = Math.subtractExact(principal, operation.amountMinor - interestPayment)
+                }
+            }
+        }
+    return DebtBreakdown(principal, interest)
+}
+
 fun outstanding(
     debt: Debt,
     operations: List<Operation>,
-): Long {
-    var amount = debt.openingMinor
-    operations.filter { !it.deleted && it.debtId == debt.id }.forEach { operation ->
-        amount =
-            when (operation.kind) {
-                "borrow", "lend", "debt_interest_charge" -> Math.addExact(amount, operation.amountMinor)
-                "debt_payment", "debt_collection" -> Math.subtractExact(amount, operation.amountMinor)
-                else -> amount
-            }
-    }
-    return amount
-}
+): Long = debtBreakdown(debt, operations).totalMinor
 
 fun cardOwed(
     card: Card,

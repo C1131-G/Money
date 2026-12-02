@@ -77,4 +77,75 @@ class MoneyDatabaseTest {
             assertEquals(2_000L, reopened.money().card("card", "owner")?.openingOwedMinor)
             reopened.close()
         }
+
+    @Test
+    fun debtAndCardMovementsRemainSeparateFromCashAndSurviveReopen() =
+        runBlocking {
+            val first = Room.databaseBuilder(context, MoneyDatabase::class.java, name).build()
+            val bank = Account("bank", "owner", "Bank", "bank", 10_000, "2026-12-02")
+            val debt = Debt("debt", "owner", "borrowed", "Friend", 5_000, "2026-12-02", null)
+            val card = Card("card", "owner", "Visa", 2_000, "2026-12-02", 5, 25)
+            first.money().save(bank)
+            first.money().save(debt)
+            first.money().save(card)
+            first.money().save(Category("food", "owner", "Food", "expense"))
+            val entries =
+                listOf(
+                    Operation(
+                        "purchase",
+                        "owner",
+                        "card_purchase",
+                        1_000,
+                        null,
+                        null,
+                        "food",
+                        null,
+                        "Lunch",
+                        "2026-12-02",
+                        "2026-12-02T00:00:00Z",
+                        cardId = card.id,
+                    ),
+                    Operation(
+                        "card-payment",
+                        "owner",
+                        "card_payment",
+                        500,
+                        bank.id,
+                        null,
+                        null,
+                        null,
+                        "Payment",
+                        "2026-12-02",
+                        "2026-12-02T00:00:01Z",
+                        cardId = card.id,
+                    ),
+                    Operation(
+                        "debt-payment",
+                        "owner",
+                        "debt_payment",
+                        1_000,
+                        bank.id,
+                        null,
+                        null,
+                        null,
+                        "Repay",
+                        "2026-12-02",
+                        "2026-12-02T00:00:02Z",
+                        debtId = debt.id,
+                    ),
+                )
+            entries.forEach {
+                validateOperation(it, first.money())
+                first.money().save(it)
+            }
+            first.close()
+
+            val reopened = Room.databaseBuilder(context, MoneyDatabase::class.java, name).build()
+            val stored = reopened.money().allOperations("owner")
+            assertEquals(8_500L, balance(bank, stored))
+            assertEquals(2_500L, cardOwed(card, stored))
+            assertEquals(4_000L, outstanding(debt, stored))
+            assertEquals(1_000L, totalSpent(stored))
+            reopened.close()
+        }
 }

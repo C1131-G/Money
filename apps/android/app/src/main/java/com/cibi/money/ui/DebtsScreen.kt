@@ -27,6 +27,7 @@ import com.cibi.money.data.Category
 import com.cibi.money.data.Debt
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
+import com.cibi.money.data.debtBreakdown
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.outstanding
 import com.cibi.money.data.parseSignedAmountMinor
@@ -56,8 +57,12 @@ fun DebtsScreen(
         if (debts.isEmpty()) Text("Add money you borrowed, lent, or owe on a loan.")
         debts.filter { !it.deleted || it.pending }.forEach { debt ->
             val remaining = outstanding(debt, operations)
+            val breakdown = debtBreakdown(debt, operations)
             Text(debt.name + " · " + debt.kind.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
             Text("Outstanding ${formatAmountMinor(remaining)}")
+            if (debt.kind != "lent") {
+                Text("Principal ${formatAmountMinor(breakdown.principalMinor)} · Interest ${formatAmountMinor(breakdown.interestMinor)}")
+            }
             debt.dueOn?.let { due ->
                 val label = if (remaining > 0 && due < LocalDate.now().toString()) "Overdue" else "Due"
                 Text("$label $due", color = if (label == "Overdue") Apple.colors.red else Apple.colors.secondaryLabel)
