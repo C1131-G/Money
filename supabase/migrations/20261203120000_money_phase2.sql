@@ -7,6 +7,7 @@ create table public.money_debts (
     opening_minor bigint not null check (opening_minor >= 0),
     opened_on date not null,
     due_on date,
+    deleted_at timestamptz,
     revision integer not null default 1,
     updated_at timestamptz not null default now()
 );
@@ -21,8 +22,9 @@ create table public.money_cards (
     name text not null check (length(trim(name)) between 1 and 80),
     opening_owed_minor bigint not null check (opening_owed_minor >= 0),
     opened_on date not null,
-    statement_day integer not null check (statement_day between 1 and 28),
-    due_day integer not null check (due_day between 1 and 28),
+    statement_day integer not null check (statement_day between 1 and 31),
+    due_day integer not null check (due_day between 1 and 31),
+    deleted_at timestamptz,
     revision integer not null default 1,
     updated_at timestamptz not null default now()
 );
@@ -123,7 +125,9 @@ begin
         else
             if (v_existing->>'revision')::integer <> p_expected_revision then raise exception 'money_conflict'; end if;
             if v_existing->>'kind' <> v_kind then raise exception 'Debt type cannot change'; end if;
-            update public.money_debts set name = trim(p_record->>'name'), due_on = nullif(p_record->>'due_on', '')::date,
+            if p_record->>'deleted' = 'true' and exists (select 1 from public.money_operations where debt_id = v_id and deleted_at is null) then raise exception 'money_conflict: debt has entries'; end if;
+            update public.money_debts set name = trim(p_record->>'name'), opening_minor = (p_record->>'opening_minor')::bigint, due_on = nullif(p_record->>'due_on', '')::date,
+                deleted_at = case when p_record->>'deleted' = 'true' then now() else null end,
                 revision = revision + 1, updated_at = now() where id = v_id;
         end if;
         select to_jsonb(d) into v_result from public.money_debts d where id = v_id;
@@ -136,7 +140,9 @@ begin
                 (p_record->>'opened_on')::date, (p_record->>'statement_day')::integer, (p_record->>'due_day')::integer);
         else
             if (v_existing->>'revision')::integer <> p_expected_revision then raise exception 'money_conflict'; end if;
-            update public.money_cards set name = trim(p_record->>'name'), statement_day = (p_record->>'statement_day')::integer,
+            if p_record->>'deleted' = 'true' and exists (select 1 from public.money_operations where card_id = v_id and deleted_at is null) then raise exception 'money_conflict: card has entries'; end if;
+            update public.money_cards set name = trim(p_record->>'name'), opening_owed_minor = (p_record->>'opening_owed_minor')::bigint, statement_day = (p_record->>'statement_day')::integer,
+                deleted_at = case when p_record->>'deleted' = 'true' then now() else null end,
                 due_day = (p_record->>'due_day')::integer, revision = revision + 1, updated_at = now() where id = v_id;
         end if;
         select to_jsonb(c) into v_result from public.money_cards c where id = v_id;
@@ -154,10 +160,10 @@ begin
         if v_from is not null and not exists (select 1 from public.money_accounts where id = v_from and user_id = v_user and opened_on <= v_day) then raise exception 'Invalid source account or date'; end if;
         if v_to is not null and not exists (select 1 from public.money_accounts where id = v_to and user_id = v_user and opened_on <= v_day) then raise exception 'Invalid destination account or date'; end if;
         if v_category is not null and not exists (select 1 from public.money_categories where id = v_category and user_id = v_user and kind = case when v_kind in ('income','debt_interest_received') then 'income' else 'expense' end) then raise exception 'Invalid category'; end if;
-        if v_debt is not null and not exists (select 1 from public.money_debts where id = v_debt and user_id = v_user and opened_on <= v_day and
+        if v_debt is not null and not exists (select 1 from public.money_debts where id = v_debt and user_id = v_user and opened_on <= v_day and deleted_at is null and
             ((v_kind in ('lend','debt_collection','debt_interest_received') and kind = 'lent') or
              (v_kind in ('borrow','debt_payment','debt_interest_charge') and kind in ('borrowed','loan')))) then raise exception 'Invalid debt or date'; end if;
-        if v_card is not null and not exists (select 1 from public.money_cards where id = v_card and user_id = v_user and opened_on <= v_day) then raise exception 'Invalid card or date'; end if;
+        if v_card is not null and not exists (select 1 from public.money_cards where id = v_card and user_id = v_user and opened_on <= v_day and deleted_at is null) then raise exception 'Invalid card or date'; end if;
         if v_existing is null then
             insert into public.money_operations(id, user_id, kind, amount_minor, from_account_id, to_account_id, category_id, payment_method, note, entry_date, debt_id, card_id)
             values (v_id, v_user, v_kind, (p_record->>'amount_minor')::bigint, v_from, v_to, v_category,

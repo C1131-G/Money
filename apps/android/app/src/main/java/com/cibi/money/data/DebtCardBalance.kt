@@ -39,8 +39,10 @@ fun lastStatementDate(
     card: Card,
     today: LocalDate,
 ): LocalDate {
-    val thisMonth = YearMonth.from(today).atDay(card.statementDay)
-    return if (thisMonth.isAfter(today)) thisMonth.minusMonths(1) else thisMonth
+    val month = YearMonth.from(today)
+    val thisMonth = month.atDay(card.statementDay.coerceAtMost(month.lengthOfMonth()))
+    val statementMonth = if (thisMonth.isAfter(today)) month.minusMonths(1) else month
+    return statementMonth.atDay(card.statementDay.coerceAtMost(statementMonth.lengthOfMonth()))
 }
 
 fun cardDueDate(
@@ -48,9 +50,12 @@ fun cardDueDate(
     today: LocalDate,
 ): LocalDate {
     val statement = lastStatementDate(card, today)
-    val dueMonth = if (card.dueDay <= card.statementDay) YearMonth.from(statement).plusMonths(1) else YearMonth.from(statement)
-    var dueDate = dueMonth.atDay(card.dueDay)
-    while (dueDate.isBefore(LocalDate.parse(card.openedOn))) dueDate = dueDate.plusMonths(1)
+    var dueMonth = if (card.dueDay <= card.statementDay) YearMonth.from(statement).plusMonths(1) else YearMonth.from(statement)
+    var dueDate = dueMonth.atDay(card.dueDay.coerceAtMost(dueMonth.lengthOfMonth()))
+    while (dueDate.isBefore(LocalDate.parse(card.openedOn))) {
+        dueMonth = dueMonth.plusMonths(1)
+        dueDate = dueMonth.atDay(card.dueDay.coerceAtMost(dueMonth.lengthOfMonth()))
+    }
     return dueDate
 }
 

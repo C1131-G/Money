@@ -32,10 +32,10 @@ abstract class MoneyDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE `operations` ADD COLUMN `debtId` TEXT")
                     db.execSQL("ALTER TABLE `operations` ADD COLUMN `cardId` TEXT")
                     db.execSQL(
-                        "CREATE TABLE IF NOT EXISTS `debts` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT NOT NULL, `openingMinor` INTEGER NOT NULL, `openedOn` TEXT NOT NULL, `dueOn` TEXT, `revision` INTEGER NOT NULL, `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                        "CREATE TABLE IF NOT EXISTS `debts` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT NOT NULL, `openingMinor` INTEGER NOT NULL, `openedOn` TEXT NOT NULL, `dueOn` TEXT, `deleted` INTEGER NOT NULL, `revision` INTEGER NOT NULL, `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL, PRIMARY KEY(`id`))",
                     )
                     db.execSQL(
-                        "CREATE TABLE IF NOT EXISTS `cards` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `name` TEXT NOT NULL, `openingOwedMinor` INTEGER NOT NULL, `openedOn` TEXT NOT NULL, `statementDay` INTEGER NOT NULL, `dueDay` INTEGER NOT NULL, `revision` INTEGER NOT NULL, `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                        "CREATE TABLE IF NOT EXISTS `cards` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `name` TEXT NOT NULL, `openingOwedMinor` INTEGER NOT NULL, `openedOn` TEXT NOT NULL, `statementDay` INTEGER NOT NULL, `dueDay` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `revision` INTEGER NOT NULL, `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL, PRIMARY KEY(`id`))",
                     )
                 }
             }

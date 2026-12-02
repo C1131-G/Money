@@ -35,6 +35,18 @@ interface MoneyDao {
         ownerId: String,
     ): Card?
 
+    @Query("SELECT COUNT(*) FROM operations WHERE ownerId = :ownerId AND debtId = :debtId AND deleted = 0")
+    suspend fun activeDebtEntries(
+        ownerId: String,
+        debtId: String,
+    ): Int
+
+    @Query("SELECT COUNT(*) FROM operations WHERE ownerId = :ownerId AND cardId = :cardId AND deleted = 0")
+    suspend fun activeCardEntries(
+        ownerId: String,
+        cardId: String,
+    ): Int
+
     @Query("SELECT * FROM budgets WHERE ownerId = :ownerId AND categoryId = :categoryId AND month = :month LIMIT 1")
     suspend fun budget(
         ownerId: String,

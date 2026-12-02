@@ -23,7 +23,7 @@ class DebtCardRepository(
     ) {
         require(kind in setOf("borrowed", "lent", "loan"))
         require(name.trim().length in 1..80 && openingMinor >= 0)
-        require(dueOn == null || LocalDate.parse(dueOn) >= LocalDate.now())
+        dueOn?.let(LocalDate::parse)
         val debt =
             Debt(UUID.randomUUID().toString(), ownerId, kind, name.trim(), openingMinor, LocalDate.now().toString(), dueOn, pending = true)
         database.withTransaction {
@@ -36,11 +36,20 @@ class DebtCardRepository(
     suspend fun updateDebt(
         debt: Debt,
         name: String,
+        openingMinor: Long,
         dueOn: String?,
     ) {
-        require(name.trim().length in 1..80)
+        require(name.trim().length in 1..80 && openingMinor >= 0)
         dueOn?.let(LocalDate::parse)
-        val changed = debt.copy(name = name.trim(), dueOn = dueOn, revision = debt.revision + 1, pending = true, conflict = false)
+        val changed =
+            debt.copy(
+                name = name.trim(),
+                openingMinor = openingMinor,
+                dueOn = dueOn,
+                revision = debt.revision + 1,
+                pending = true,
+                conflict = false,
+            )
         database.withTransaction {
             dao.save(changed)
             dao.enqueue(MoneyRepository.command(debt.ownerId, "debt", debt.id, debt.revision, changed.payload()))
@@ -56,7 +65,7 @@ class DebtCardRepository(
         dueDay: Int,
     ) {
         require(name.trim().length in 1..80 && openingMinor >= 0)
-        require(statementDay in 1..28 && dueDay in 1..28)
+        require(statementDay in 1..31 && dueDay in 1..31)
         val card =
             Card(
                 UUID.randomUUID().toString(),
@@ -78,20 +87,42 @@ class DebtCardRepository(
     suspend fun updateCard(
         card: Card,
         name: String,
+        openingMinor: Long,
         statementDay: Int,
         dueDay: Int,
     ) {
-        require(name.trim().length in 1..80)
-        require(statementDay in 1..28 && dueDay in 1..28)
+        require(name.trim().length in 1..80 && openingMinor >= 0)
+        require(statementDay in 1..31 && dueDay in 1..31)
         val changed =
             card.copy(
                 name = name.trim(),
+                openingOwedMinor = openingMinor,
                 statementDay = statementDay,
                 dueDay = dueDay,
                 revision = card.revision + 1,
                 pending = true,
                 conflict = false,
             )
+        database.withTransaction {
+            dao.save(changed)
+            dao.enqueue(MoneyRepository.command(card.ownerId, "card", card.id, card.revision, changed.payload()))
+        }
+        scheduleSync()
+    }
+
+    suspend fun deleteDebt(debt: Debt) {
+        require(dao.activeDebtEntries(debt.ownerId, debt.id) == 0) { "Delete this debt's entries first." }
+        val changed = debt.copy(deleted = true, revision = debt.revision + 1, pending = true, conflict = false)
+        database.withTransaction {
+            dao.save(changed)
+            dao.enqueue(MoneyRepository.command(debt.ownerId, "debt", debt.id, debt.revision, changed.payload()))
+        }
+        scheduleSync()
+    }
+
+    suspend fun deleteCard(card: Card) {
+        require(dao.activeCardEntries(card.ownerId, card.id) == 0) { "Delete this card's entries first." }
+        val changed = card.copy(deleted = true, revision = card.revision + 1, pending = true, conflict = false)
         database.withTransaction {
             dao.save(changed)
             dao.enqueue(MoneyRepository.command(card.ownerId, "card", card.id, card.revision, changed.payload()))

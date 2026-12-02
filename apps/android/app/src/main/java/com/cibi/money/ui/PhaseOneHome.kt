@@ -130,10 +130,11 @@ private fun OverviewScreen(
         Text("Income ${formatAmountMinor(totalIncome(operations))}  ·  Spent ${formatAmountMinor(totalSpent(operations))}")
         Text(
             "You owe ${formatAmountMinor(
-                debts.filter { it.kind != "lent" }.sumOf { outstanding(it, operations) } + cards.sumOf { cardOwed(it, operations) },
+                debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } +
+                    cards.filter { !it.deleted }.sumOf { cardOwed(it, operations) },
             )}",
         )
-        Text("Owed to you ${formatAmountMinor(debts.filter { it.kind == "lent" }.sumOf { outstanding(it, operations) })}")
+        Text("Owed to you ${formatAmountMinor(debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) })}")
         Spacer(Modifier.height(8.dp))
         if (accounts.isEmpty()) {
             Text("Add a bank, cash, or wallet account with its current balance to start tracking.")

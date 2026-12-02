@@ -46,6 +46,7 @@ fun DebtsScreen(
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Debt?>(null) }
     var recording by remember { mutableStateOf<Debt?>(null) }
+    var deleting by remember { mutableStateOf<Debt?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Debts and lending", style = MaterialTheme.typography.headlineMedium)
@@ -53,7 +54,7 @@ fun DebtsScreen(
         }
         Text("Opening amounts leave your bank and cash balances unchanged.", color = Apple.colors.secondaryLabel)
         if (debts.isEmpty()) Text("Add money you borrowed, lent, or owe on a loan.")
-        debts.forEach { debt ->
+        debts.filter { !it.deleted || it.pending }.forEach { debt ->
             val remaining = outstanding(debt, operations)
             Text(debt.name + " · " + debt.kind.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
             Text("Outstanding ${formatAmountMinor(remaining)}")
@@ -62,9 +63,12 @@ fun DebtsScreen(
                 Text("$label $due", color = if (label == "Overdue") Apple.colors.red else Apple.colors.secondaryLabel)
             }
             if (debt.pending) Text(if (debt.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
-            Row {
-                TextButton(onClick = { recording = debt }) { Text("Record movement") }
-                TextButton(onClick = { editing = debt }) { Text("Edit details") }
+            if (!debt.deleted) {
+                Row {
+                    TextButton(onClick = { recording = debt }) { Text("Record movement") }
+                    TextButton(onClick = { editing = debt }) { Text("Edit details") }
+                    TextButton(onClick = { deleting = debt }) { Text("Delete") }
+                }
             }
             if (debt.conflict) {
                 Row {
@@ -82,8 +86,8 @@ fun DebtsScreen(
         })
     }
     editing?.let { debt ->
-        DebtEditor(debt, onDismiss = { editing = null }, onSave = { _, name, _, due ->
-            submit { repository.phaseTwo.updateDebt(debt, name, due) }
+        DebtEditor(debt, onDismiss = { editing = null }, onSave = { _, name, opening, due ->
+            submit { repository.phaseTwo.updateDebt(debt, name, opening, due) }
             editing = null
         })
     }
@@ -91,6 +95,20 @@ fun DebtsScreen(
         DebtCardEntryEditor(ownerId, debt, null, accounts, categories, null, onDismiss = { recording = null }, onSave = {
             submit { repository.saveOperation(it) }
         })
+    }
+    deleting?.let { debt ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${debt.name}?") },
+            text = { Text("Delete its entries first. This does not change account balances.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    submit { repository.phaseTwo.deleteDebt(debt) }
+                    deleting = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -124,25 +142,17 @@ private fun DebtEditor(
                     }
                 }
                 AppleTextField(name, { name = it }, label = { Text("Person or lender") }, singleLine = true)
-                if (existing ==
-                    null
-                ) {
-                    AppleTextField(opening, { opening = it }, label = { Text("Already outstanding (INR)") }, singleLine = true)
-                }
+                AppleTextField(opening, { opening = it }, label = { Text("Opening outstanding (INR)") }, singleLine = true)
                 AppleTextField(due, { due = it }, label = { Text("Due date YYYY-MM-DD (optional)") }, singleLine = true)
-                if (existing !=
-                    null
-                ) {
-                    Text("Opening balance is fixed. Record movements to change what remains.", color = Apple.colors.secondaryLabel)
-                }
+                if (existing != null) Text("Correct the opening amount only if setup was wrong.", color = Apple.colors.secondaryLabel)
             }
         },
         confirmButton = {
             TextButton(
                 enabled =
-                    name.trim().length in 1..80 && validDue && (existing != null || (openingMinor != null && openingMinor >= 0)),
+                    name.trim().length in 1..80 && validDue && openingMinor != null && openingMinor >= 0,
                 onClick = {
-                    onSave(kind, name.trim(), openingMinor ?: 0, due.ifBlank { null })
+                    onSave(kind, name.trim(), requireNotNull(openingMinor), due.ifBlank { null })
                 },
             ) { Text("Save") }
         },

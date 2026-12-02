@@ -33,6 +33,7 @@ suspend fun validateOperation(
     }
     operation.debtId?.let { id ->
         val debt = requireNotNull(dao.debt(id, operation.ownerId))
+        require(!debt.deleted)
         require(debt.openedOn <= operation.entryDate)
         require(
             when (operation.kind) {
@@ -43,6 +44,7 @@ suspend fun validateOperation(
     }
     operation.cardId?.let { id ->
         val card = requireNotNull(dao.card(id, operation.ownerId))
+        require(!card.deleted)
         require(card.openedOn <= operation.entryDate)
     }
 }

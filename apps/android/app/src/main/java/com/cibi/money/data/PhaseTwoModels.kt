@@ -14,6 +14,7 @@ data class Debt(
     val openingMinor: Long,
     val openedOn: String,
     val dueOn: String?,
+    val deleted: Boolean = false,
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
@@ -28,6 +29,7 @@ data class Card(
     val openedOn: String,
     val statementDay: Int,
     val dueDay: Int,
+    val deleted: Boolean = false,
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
@@ -42,6 +44,7 @@ data class RemoteDebt(
     @SerialName("opening_minor") val openingMinor: Long,
     @SerialName("opened_on") val openedOn: String,
     @SerialName("due_on") val dueOn: String? = null,
+    @SerialName("deleted_at") val deletedAt: String? = null,
     val revision: Int,
 )
 
@@ -54,9 +57,10 @@ data class RemoteCard(
     @SerialName("opened_on") val openedOn: String,
     @SerialName("statement_day") val statementDay: Int,
     @SerialName("due_day") val dueDay: Int,
+    @SerialName("deleted_at") val deletedAt: String? = null,
     val revision: Int,
 )
 
-fun RemoteDebt.local() = Debt(id, ownerId, kind, name, openingMinor, openedOn, dueOn, revision)
+fun RemoteDebt.local() = Debt(id, ownerId, kind, name, openingMinor, openedOn, dueOn, deletedAt != null, revision)
 
-fun RemoteCard.local() = Card(id, ownerId, name, openingOwedMinor, openedOn, statementDay, dueDay, revision)
+fun RemoteCard.local() = Card(id, ownerId, name, openingOwedMinor, openedOn, statementDay, dueDay, deletedAt != null, revision)

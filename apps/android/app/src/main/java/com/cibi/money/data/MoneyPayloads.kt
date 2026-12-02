@@ -48,6 +48,7 @@ fun Debt.payload(): JsonObject =
         put("opening_minor", openingMinor)
         put("opened_on", openedOn)
         dueOn?.let { put("due_on", it) }
+        put("deleted", deleted)
     }
 
 fun Card.payload(): JsonObject =
@@ -58,6 +59,7 @@ fun Card.payload(): JsonObject =
         put("opened_on", openedOn)
         put("statement_day", statementDay)
         put("due_day", dueDay)
+        put("deleted", deleted)
     }
 
 fun Operation.payload(): JsonObject =

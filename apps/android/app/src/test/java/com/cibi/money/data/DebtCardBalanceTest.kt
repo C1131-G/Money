@@ -67,5 +67,8 @@ class DebtCardBalanceTest {
     fun cardDueDateFollowsStatementAndOpeningDate() {
         assertEquals(LocalDate.parse("2026-12-25"), cardDueDate(card, LocalDate.parse("2026-12-02")))
         assertEquals(LocalDate.parse("2026-12-25"), cardDueDate(card, LocalDate.parse("2026-12-06")))
+        val monthEndCard = card.copy(statementDay = 31, dueDay = 31)
+        assertEquals(LocalDate.parse("2027-01-31"), lastStatementDate(monthEndCard, LocalDate.parse("2027-02-15")))
+        assertEquals(LocalDate.parse("2027-02-28"), cardDueDate(monthEndCard, LocalDate.parse("2027-02-15")))
     }
 }
