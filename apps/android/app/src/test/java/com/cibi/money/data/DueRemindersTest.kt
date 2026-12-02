@@ -36,4 +36,24 @@ class DueRemindersTest {
         assertTrue(dueReminders(LocalDate.of(2026, 2, 7), 3, listOf(debt), emptyList(), listOf(payment)).isEmpty())
         assertTrue(dueReminders(LocalDate.of(2026, 2, 7), -1, listOf(debt), listOf(card), emptyList()).isEmpty())
     }
+
+    @Test
+    fun cardPaymentStopsTheUpcomingAlert() {
+        val payment =
+            Operation(
+                "card-payment",
+                "owner",
+                "card_payment",
+                2_000,
+                "bank",
+                null,
+                null,
+                null,
+                "",
+                "2026-02-06",
+                "2026-02-06T00:00:00Z",
+                cardId = "card",
+            )
+        assertTrue(dueReminders(LocalDate.of(2026, 2, 7), 3, emptyList(), listOf(card), listOf(payment)).isEmpty())
+    }
 }

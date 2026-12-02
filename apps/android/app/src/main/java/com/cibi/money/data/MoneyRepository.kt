@@ -172,7 +172,14 @@ class MoneyRepository(
         scheduleSync()
     }
 
-    suspend fun saveOperation(operation: Operation) {
+    suspend fun saveOperation(operation: Operation) = persistOperation(operation, false)
+
+    suspend fun deleteOperation(operation: Operation) = persistOperation(operation.copy(deleted = true), true)
+
+    private suspend fun persistOperation(
+        operation: Operation,
+        removeReceipts: Boolean,
+    ) {
         validateOperation(operation, dao)
         val existing = dao.operation(operation.id, operation.ownerId)
         val expected = existing?.revision ?: 0
@@ -180,14 +187,15 @@ class MoneyRepository(
         database.withTransaction {
             dao.save(changed)
             dao.enqueue(command(operation.ownerId, "operation", operation.id, expected, changed.payload()))
+            if (removeReceipts) {
+                dao
+                    .receiptsForOperation(operation.ownerId, operation.id)
+                    .filter { it.state !in setOf("delete", "cancel") }
+                    .forEach { dao.save(it.copy(state = if (it.state == "upload") "cancel" else "delete", error = null)) }
+            }
         }
         scheduleSync()
         scheduleReminders()
-    }
-
-    suspend fun deleteOperation(operation: Operation) {
-        saveOperation(operation.copy(deleted = true))
-        receipts.deleteForOperation(operation.ownerId, operation.id)
     }
 
     suspend fun reconcile(

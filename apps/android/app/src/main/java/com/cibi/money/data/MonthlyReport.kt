@@ -92,7 +92,14 @@ fun monthlyReport(
             },
         debtBalances =
             debts.filter { it.openedOn <= end && (it.deletedAt == null || it.deletedAt.take(10) > end) }.map { debt ->
-                ReportLine(debt.name, outstanding(debt, throughEnd), entries.filter { it.debtId == debt.id })
+                ReportLine(
+                    "${debt.kind.replaceFirstChar { it.uppercase() }} · ${debt.name}",
+                    outstanding(debt, throughEnd),
+                    entries.filter {
+                        it.debtId ==
+                            debt.id
+                    },
+                )
             },
         cardBalances =
             cards.filter { it.openedOn <= end && (it.deletedAt == null || it.deletedAt.take(10) > end) }.map { card ->

@@ -9,6 +9,8 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
@@ -44,7 +46,7 @@ class ReceiptRepository(
         val file = cacheFile(receipt)
         file.parentFile?.mkdirs()
         try {
-            val size = copyLimited(uri, file)
+            val size = withContext(Dispatchers.IO) { copyLimited(uri, file) }
             dao.save(receipt.copy(sizeBytes = size))
             scheduleSync()
         } catch (error: Exception) {
@@ -59,13 +61,6 @@ class ReceiptRepository(
         scheduleSync()
     }
 
-    suspend fun deleteForOperation(
-        ownerId: String,
-        operationId: String,
-    ) {
-        dao.receiptsForOperation(ownerId, operationId).filter { it.state !in setOf("delete", "cancel") }.forEach { delete(it) }
-    }
-
     suspend fun open(receipt: Receipt): File {
         require(receipt.state !in setOf("delete", "cancel"))
         val file = cacheFile(receipt)
@@ -74,7 +69,8 @@ class ReceiptRepository(
         file.parentFile?.mkdirs()
         val temporary = File(file.parentFile, "${file.name}.part")
         try {
-            temporary.writeBytes(bucket.downloadAuthenticated(receipt.storagePath))
+            val bytes = bucket.downloadAuthenticated(receipt.storagePath)
+            withContext(Dispatchers.IO) { temporary.writeBytes(bytes) }
             require(temporary.length() in 1..10_485_760) { "Receipt is too large." }
             check(temporary.renameTo(file)) { "Could not cache receipt." }
             return file
@@ -103,7 +99,8 @@ class ReceiptRepository(
         }
         try {
             try {
-                bucket.upload(receipt.storagePath, file.readBytes()) { contentType = ContentType.parse(receipt.mimeType) }
+                val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                bucket.upload(receipt.storagePath, bytes) { contentType = ContentType.parse(receipt.mimeType) }
             } catch (error: Exception) {
                 runCatching { bucket.info(receipt.storagePath) }.getOrElse { throw error }
             }

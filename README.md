@@ -29,7 +29,15 @@ Existing `money_entries` stay visible as read-only historical entries. They do n
 
 Track money borrowed from someone, money lent to someone, and loans to repay. Each has a person or lender, an opening amount already outstanding, and an optional due date. Record new borrowing or lending through a selected account, partial repayments, and actual interest charges or receipts. Repayments cover charged interest before principal. Opening amounts do not move cash.
 
-Track each credit card with its opening amount owed, monthly statement day, and payment due day. Card purchases and interest count as expenses on their entry dates and can use expense categories and budgets. Card refunds reduce spending and the amount owed. Paying a card reduces the chosen bank, cash, or wallet balance and the card balance without counting as a second expense. Cmon shows the current amount owed, billed amount, current cycle spending, and in-app due status. These records use the same offline queue, sync conflict choices, and edit or delete correction flow as Phase 1. Reports, attachments, and phone due notifications remain later work.
+Track each credit card with its opening amount owed, monthly statement day, and payment due day. Card purchases and interest count as expenses on their entry dates and can use expense categories and budgets. Card refunds reduce spending and the amount owed. Paying a card reduces the chosen bank, cash, or wallet balance and the card balance without counting as a second expense. Cmon shows the current amount owed, billed amount, current cycle spending, and in-app due status. These records use the same offline queue, sync conflict choices, and edit or delete correction flow as Phase 1.
+
+## Phase 3 reports, receipts, and due reminders
+
+Reports show income, spending, category budgets, and month-end account, debt, and card balances for a calendar month. Tap a line to inspect its transactions; export that month's transactions as CSV. Reports recalculate when entries are corrected. The current month includes entries through today.
+
+Attach up to three photo or PDF receipts to a transaction, each up to 10 MB. Cmon copies a selected file into private app storage immediately so it stays available offline, queues upload to the private `cmon-receipts` Supabase Storage bucket, and shows upload status. A receipt opened on another phone is cached locally for later offline use. Removing a receipt leaves its transaction; deleting a transaction queues removal of its receipts. The `money_receipts` table and Storage policies are user scoped and do not modify Task or Reminder data.
+
+Due reminders for unpaid debts and billed cards default to three days before and on the due date. In Settings, choose off, one, three, or seven days before the due date. Android 13+ asks for notification permission. Each due event is sent once; overdue balances remain visible in the app. WorkManager runs reminder checks daily, so Android may delay a notification under battery restrictions.
 
 ## CI and release
 

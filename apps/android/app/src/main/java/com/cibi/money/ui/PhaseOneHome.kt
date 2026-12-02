@@ -186,8 +186,15 @@ private fun SettingsScreen(
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("cmon-reminders", Context.MODE_PRIVATE) }
     var reminderDays by remember(ownerId) { mutableStateOf(preferences.getInt("days:$ownerId", 3).toString()) }
+    var notificationsAllowed by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < 33 ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
     val requestNotifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationsAllowed = granted
             if (granted) repository.scheduleReminders()
         }
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -210,6 +217,10 @@ private fun SettingsScreen(
                     repository.scheduleReminders()
                 }
             }
+        }
+        if (reminderDays != "-1" && !notificationsAllowed) {
+            Text("Allow notifications to receive due reminders.", color = Apple.colors.secondaryLabel)
+            TintedButton(onClick = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow reminders") }
         }
         TintedButton(onClick = onRefresh) { Text("Sync now") }
         PrimaryButton(onClick = onSignOut, enabled = !busy) { Text("Sign out") }
