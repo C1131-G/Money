@@ -70,7 +70,7 @@ class MoneyDatabaseTest {
             assertEquals(2_500, balance(wallet, operations))
             assertEquals(0, totalSpent(operations))
             assertEquals(1, reopened.money().commands("owner").size)
-            assertEquals(5_000, reopened.money().budget("owner", "food", "2026-12")?.limitMinor)
+            assertEquals(5_000L, reopened.money().budget("owner", "food", "2026-12")?.limitMinor)
             reopened.close()
         }
 }
