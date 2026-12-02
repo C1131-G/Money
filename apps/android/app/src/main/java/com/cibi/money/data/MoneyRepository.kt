@@ -21,6 +21,7 @@ class MoneyRepository(
 ) {
     private val dao = database.money()
     val sync = MoneySync(database, client)
+    val phaseTwo = DebtCardRepository(database) { scheduleSync() }
 
     fun accounts(ownerId: String) = dao.accounts(ownerId)
 
@@ -150,18 +151,7 @@ class MoneyRepository(
     }
 
     suspend fun saveOperation(operation: Operation) {
-        require(operation.kind in setOf("income", "expense", "refund", "transfer", "adjustment_in", "adjustment_out"))
-        require(operation.amountMinor > 0 && operation.note.length <= 500)
-        require(operation.entryDate <= LocalDate.now().toString())
-        if (operation.kind in setOf("income", "refund", "adjustment_in", "transfer")) require(operation.toAccountId != null)
-        if (operation.kind in setOf("expense", "adjustment_out", "transfer")) require(operation.fromAccountId != null)
-        if (operation.kind in setOf("income", "expense", "refund")) require(operation.categoryId != null)
-        require(operation.fromAccountId == null || operation.fromAccountId != operation.toAccountId)
-        for (id in listOfNotNull(operation.fromAccountId, operation.toAccountId)) {
-            val account = requireNotNull(dao.account(id, operation.ownerId))
-            require(account.openedOn <= operation.entryDate)
-        }
-        operation.categoryId?.let { id -> requireNotNull(dao.category(id, operation.ownerId)) }
+        validateOperation(operation, dao)
         val existing = dao.operation(operation.id, operation.ownerId)
         val expected = existing?.revision ?: 0
         val changed = operation.copy(revision = expected + 1, pending = true, conflict = false)

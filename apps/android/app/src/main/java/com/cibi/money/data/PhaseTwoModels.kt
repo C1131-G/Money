@@ -1,0 +1,62 @@
+package com.cibi.money.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Entity(tableName = "debts")
+data class Debt(
+    @PrimaryKey val id: String,
+    val ownerId: String,
+    val kind: String,
+    val name: String,
+    val openingMinor: Long,
+    val openedOn: String,
+    val dueOn: String?,
+    val revision: Int = 1,
+    val pending: Boolean = false,
+    val conflict: Boolean = false,
+)
+
+@Entity(tableName = "cards")
+data class Card(
+    @PrimaryKey val id: String,
+    val ownerId: String,
+    val name: String,
+    val openingOwedMinor: Long,
+    val openedOn: String,
+    val statementDay: Int,
+    val dueDay: Int,
+    val revision: Int = 1,
+    val pending: Boolean = false,
+    val conflict: Boolean = false,
+)
+
+@Serializable
+data class RemoteDebt(
+    val id: String,
+    @SerialName("user_id") val ownerId: String,
+    val kind: String,
+    val name: String,
+    @SerialName("opening_minor") val openingMinor: Long,
+    @SerialName("opened_on") val openedOn: String,
+    @SerialName("due_on") val dueOn: String? = null,
+    val revision: Int,
+)
+
+@Serializable
+data class RemoteCard(
+    val id: String,
+    @SerialName("user_id") val ownerId: String,
+    val name: String,
+    @SerialName("opening_owed_minor") val openingOwedMinor: Long,
+    @SerialName("opened_on") val openedOn: String,
+    @SerialName("statement_day") val statementDay: Int,
+    @SerialName("due_day") val dueDay: Int,
+    val revision: Int,
+)
+
+fun RemoteDebt.local() = Debt(id, ownerId, kind, name, openingMinor, openedOn, dueOn, revision)
+
+fun RemoteCard.local() = Card(id, ownerId, name, openingOwedMinor, openedOn, statementDay, dueDay, revision)

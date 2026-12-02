@@ -57,6 +57,8 @@ data class Operation(
     val entryDate: String,
     val createdAt: String,
     val deleted: Boolean = false,
+    val debtId: String? = null,
+    val cardId: String? = null,
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
@@ -130,6 +132,8 @@ data class RemoteOperation(
     @SerialName("entry_date") val entryDate: String,
     @SerialName("created_at") val createdAt: String,
     @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("debt_id") val debtId: String? = null,
+    @SerialName("card_id") val cardId: String? = null,
     val revision: Int,
 )
 
@@ -153,6 +157,8 @@ fun RemoteOperation.local() =
         entryDate,
         createdAt,
         deletedAt != null,
+        debtId,
+        cardId,
         revision,
     )
 

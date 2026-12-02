@@ -40,6 +40,26 @@ fun Budget.payload(): JsonObject =
         put("limit_minor", limitMinor)
     }
 
+fun Debt.payload(): JsonObject =
+    buildJsonObject {
+        put("id", id)
+        put("kind", kind)
+        put("name", name)
+        put("opening_minor", openingMinor)
+        put("opened_on", openedOn)
+        dueOn?.let { put("due_on", it) }
+    }
+
+fun Card.payload(): JsonObject =
+    buildJsonObject {
+        put("id", id)
+        put("name", name)
+        put("opening_owed_minor", openingOwedMinor)
+        put("opened_on", openedOn)
+        put("statement_day", statementDay)
+        put("due_day", dueDay)
+    }
+
 fun Operation.payload(): JsonObject =
     buildJsonObject {
         put("id", id)
@@ -52,4 +72,6 @@ fun Operation.payload(): JsonObject =
         put("note", note)
         put("entry_date", entryDate)
         put("deleted", deleted)
+        debtId?.let { put("debt_id", it) }
+        cardId?.let { put("card_id", it) }
     }

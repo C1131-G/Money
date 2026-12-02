@@ -23,7 +23,13 @@ Add bank, cash, and stored-balance wallet accounts with their actual balance tod
 
 The app writes changes to Room first and queues network-constrained WorkManager sync. Pending changes remain visible offline. Conflicting edits across phones require **Keep mine** or **Use cloud**; the app does not silently overwrite either version. Sign-out waits for pending changes. You can enable device authentication when reopening Cmon after five minutes away.
 
-Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Phase 1 also supports monthly expense category budgets with spent and remaining totals. Loans, credit cards, reports, and attachments are later phases.
+Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Phase 1 also supports monthly expense category budgets with spent and remaining totals.
+
+## Phase 2 debts and credit cards
+
+Track money borrowed from someone, money lent to someone, and loans to repay. Each has a person or lender, an opening amount already outstanding, and an optional due date. Record new borrowing or lending through a selected account, partial repayments, and actual interest charges or receipts. Opening amounts do not move cash.
+
+Track each credit card with its opening amount owed, monthly statement day, and payment due day. Card purchases and interest count as expenses on their entry dates and can use expense categories and budgets. Card refunds reduce spending and the amount owed. Paying a card reduces the chosen bank, cash, or wallet balance and the card balance without counting as a second expense. Cmon shows the current amount owed, billed amount, current cycle spending, and in-app due status. These records use the same offline queue, sync conflict choices, and edit or delete correction flow as Phase 1. Reports, attachments, and phone due notifications remain later work.
 
 ## CI and release
 

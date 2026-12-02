@@ -52,6 +52,8 @@ class MoneyDatabaseTest {
             first.money().save(transfer)
             val budget = Budget("budget", "owner", "food", "2026-12", 5_000, pending = true)
             first.money().save(budget)
+            first.money().save(Debt("debt", "owner", "borrowed", "Friend", 3_000, "2026-12-02", null, pending = true))
+            first.money().save(Card("card", "owner", "Visa", 2_000, "2026-12-02", 5, 25, pending = true))
             first.money().enqueue(
                 OutboxCommand(
                     commandId = "command",
@@ -71,6 +73,8 @@ class MoneyDatabaseTest {
             assertEquals(0, totalSpent(operations))
             assertEquals(1, reopened.money().commands("owner").size)
             assertEquals(5_000L, reopened.money().budget("owner", "food", "2026-12")?.limitMinor)
+            assertEquals(3_000L, reopened.money().debt("debt", "owner")?.openingMinor)
+            assertEquals(2_000L, reopened.money().card("card", "owner")?.openingOwedMinor)
             reopened.close()
         }
 }

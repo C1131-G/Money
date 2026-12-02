@@ -25,6 +25,7 @@ class MoneyApplication : Application() {
         Room
             .databaseBuilder(this, MoneyDatabase::class.java, "cmon-money.db")
             .addMigrations(MoneyDatabase.MIGRATION_1_2)
+            .addMigrations(MoneyDatabase.MIGRATION_2_3)
             .build()
     }
 

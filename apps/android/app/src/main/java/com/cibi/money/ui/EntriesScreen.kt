@@ -26,7 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
+import com.cibi.money.data.Card
 import com.cibi.money.data.Category
+import com.cibi.money.data.Debt
 import com.cibi.money.data.LegacyEntry
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
@@ -37,6 +39,8 @@ fun EntriesScreen(
     ownerId: String,
     accounts: List<Account>,
     categories: List<Category>,
+    debts: List<Debt>,
+    cards: List<Card>,
     operations: List<Operation>,
     legacy: List<LegacyEntry>,
     repository: MoneyRepository,
@@ -53,6 +57,8 @@ fun EntriesScreen(
     var toDate by remember { mutableStateOf("") }
     val accountNames = accounts.associate { it.id to it.name }
     val categoryNames = categories.associate { it.id to it.name }
+    val debtNames = debts.associate { it.id to it.name }
+    val cardNames = cards.associate { it.id to it.name }
     val filtered =
         operations.filter { operation ->
             !operation.deleted &&
@@ -68,6 +74,8 @@ fun EntriesScreen(
                             operation.fromAccountId?.let(accountNames::get),
                             operation.toAccountId?.let(accountNames::get),
                             operation.categoryId?.let(categoryNames::get),
+                            operation.debtId?.let(debtNames::get),
+                            operation.cardId?.let(cardNames::get),
                         ).any { it.contains(search, ignoreCase = true) }
                 )
         }
@@ -83,7 +91,7 @@ fun EntriesScreen(
                 }
                 AppleTextField(search, {
                     search = it
-                }, label = { Text("Search note, account, category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }, label = { Text("Search note, account, category, debt, card") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 ChoiceField(
                     "Type",
                     kind,
@@ -95,6 +103,16 @@ fun EntriesScreen(
                         "transfer" to "Transfer",
                         "adjustment_in" to "Adjustment in",
                         "adjustment_out" to "Adjustment out",
+                        "borrow" to "Borrow",
+                        "lend" to "Lend",
+                        "debt_payment" to "Debt payment",
+                        "debt_collection" to "Debt collection",
+                        "debt_interest_charge" to "Debt interest charge",
+                        "debt_interest_received" to "Debt interest received",
+                        "card_purchase" to "Card purchase",
+                        "card_refund" to "Card refund",
+                        "card_payment" to "Card payment",
+                        "card_interest" to "Card interest",
                     ),
                 ) { kind = it }
                 ChoiceField("Account", accountId, listOf("all" to "All accounts") + accounts.map { it.id to it.name }) { accountId = it }
@@ -138,6 +156,8 @@ fun EntriesScreen(
                         ).joinToString(" → "),
                 )
                 operation.categoryId?.let(categoryNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
+                operation.debtId?.let(debtNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
+                operation.cardId?.let(cardNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
                 if (operation.note.isNotBlank()) Text(operation.note)
                 if (operation.pending) {
                     Text(
@@ -170,11 +190,21 @@ fun EntriesScreen(
             }
         }
     }
-    if (adding || editing != null) {
+    val phaseTwoEntry = editing?.takeIf { it.debtId != null || it.cardId != null }
+    if (adding || (editing != null && phaseTwoEntry == null)) {
         EntryEditor(ownerId, accounts, categories, editing, onDismiss = {
             adding = false
             editing = null
         }, onSave = { submit { repository.saveOperation(it) } })
+    }
+    phaseTwoEntry?.let { entry ->
+        val debt = debts.firstOrNull { it.id == entry.debtId }
+        val card = cards.firstOrNull { it.id == entry.cardId }
+        if (debt != null || card != null) {
+            DebtCardEntryEditor(ownerId, debt, card, accounts, categories, entry, onDismiss = { editing = null }, onSave = {
+                submit { repository.saveOperation(it) }
+            })
+        }
     }
     deleting?.let { operation ->
         AlertDialog(

@@ -26,11 +26,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
+import com.cibi.money.data.Card
+import com.cibi.money.data.Debt
 import com.cibi.money.data.LegacyEntry
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
 import com.cibi.money.data.balance
+import com.cibi.money.data.cardOwed
 import com.cibi.money.data.formatAmountMinor
+import com.cibi.money.data.outstanding
 import com.cibi.money.data.totalIncome
 import com.cibi.money.data.totalSpent
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +54,8 @@ fun PhaseOneHome(
     val accounts by remember(ownerId) { repository.accounts(ownerId) }.collectAsState(emptyList())
     val categories by remember(ownerId) { repository.categories(ownerId) }.collectAsState(emptyList())
     val budgets by remember(ownerId) { repository.budgets(ownerId) }.collectAsState(emptyList())
+    val debts by remember(ownerId) { repository.phaseTwo.debts(ownerId) }.collectAsState(emptyList())
+    val cards by remember(ownerId) { repository.phaseTwo.cards(ownerId) }.collectAsState(emptyList())
     val operations by remember(ownerId) { repository.operations(ownerId) }.collectAsState(emptyList())
     val legacy by remember(ownerId) { repository.legacyEntries(ownerId) }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
@@ -61,14 +67,20 @@ fun PhaseOneHome(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("Home", "Entries", "Budgets", "Accounts", "Categories", "Settings").forEach { title ->
+            listOf("Home", "Entries", "Debts", "Cards", "Budgets", "Accounts", "Categories", "Settings").forEach { title ->
                 FilterChip(selected = tab == title, onClick = { tab = title }, label = { Text(title) })
             }
         }
         if (message != null) Text(message, color = Apple.colors.red, modifier = Modifier.padding(horizontal = 24.dp))
         when (tab) {
-            "Home" -> OverviewScreen(accounts, operations, legacy, onAdd = { tab = "Entries" }, onAccounts = { tab = "Accounts" })
-            "Entries" -> EntriesScreen(ownerId, accounts, categories, operations, legacy, repository, submit)
+            "Home" ->
+                OverviewScreen(accounts, debts, cards, operations, legacy, onAdd = { tab = "Entries" }, onAccounts = {
+                    tab =
+                        "Accounts"
+                })
+            "Entries" -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
+            "Debts" -> DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit)
+            "Cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit)
             "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit)
             "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit)
             "Categories" -> CategoriesScreen(ownerId, categories, repository, submit)
@@ -99,6 +111,8 @@ private fun submit(
 @Composable
 private fun OverviewScreen(
     accounts: List<Account>,
+    debts: List<Debt>,
+    cards: List<Card>,
     operations: List<Operation>,
     legacy: List<LegacyEntry>,
     onAdd: () -> Unit,
@@ -114,6 +128,12 @@ private fun OverviewScreen(
             style = MaterialTheme.typography.headlineMedium,
         )
         Text("Income ${formatAmountMinor(totalIncome(operations))}  ·  Spent ${formatAmountMinor(totalSpent(operations))}")
+        Text(
+            "You owe ${formatAmountMinor(
+                debts.filter { it.kind != "lent" }.sumOf { outstanding(it, operations) } + cards.sumOf { cardOwed(it, operations) },
+            )}",
+        )
+        Text("Owed to you ${formatAmountMinor(debts.filter { it.kind == "lent" }.sumOf { outstanding(it, operations) })}")
         Spacer(Modifier.height(8.dp))
         if (accounts.isEmpty()) {
             Text("Add a bank, cash, or wallet account with its current balance to start tracking.")
@@ -135,9 +155,11 @@ private fun OverviewScreen(
         }
         if (operations.any { it.pending }) Text("Some changes are waiting to sync.", color = Apple.colors.secondaryLabel)
         if (operations.any { it.conflict } ||
-            accounts.any { it.conflict }
+            accounts.any { it.conflict } ||
+            debts.any { it.conflict } ||
+            cards.any { it.conflict }
         ) {
-            Text("Review sync conflicts in Entries or Accounts.", color = Apple.colors.red)
+            Text("Review sync conflicts in the affected tab.", color = Apple.colors.red)
         }
     }
 }

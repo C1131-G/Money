@@ -12,11 +12,14 @@ fun balance(
     return result
 }
 
-fun totalIncome(operations: List<Operation>) = operations.filter { !it.deleted && it.kind == "income" }.sumOf { it.amountMinor }
+fun totalIncome(operations: List<Operation>) =
+    operations.filter { !it.deleted && it.kind in setOf("income", "debt_interest_received") }.sumOf { it.amountMinor }
 
 fun totalSpent(operations: List<Operation>) =
-    operations.filter { !it.deleted && it.kind == "expense" }.sumOf { it.amountMinor } -
-        operations.filter { !it.deleted && it.kind == "refund" }.sumOf { it.amountMinor }
+    operations
+        .filter { !it.deleted && it.kind in setOf("expense", "card_purchase", "card_interest", "debt_interest_charge") }
+        .sumOf { it.amountMinor } -
+        operations.filter { !it.deleted && it.kind in setOf("refund", "card_refund") }.sumOf { it.amountMinor }
 
 fun budgetSpent(
     budget: Budget,
@@ -26,8 +29,8 @@ fun budgetSpent(
         .filter { !it.deleted && it.categoryId == budget.categoryId && it.entryDate.startsWith(budget.month) }
         .sumOf {
             when (it.kind) {
-                "expense" -> it.amountMinor
-                "refund" -> -it.amountMinor
+                "expense", "card_purchase", "card_interest", "debt_interest_charge" -> it.amountMinor
+                "refund", "card_refund" -> -it.amountMinor
                 else -> 0L
             }
         }
