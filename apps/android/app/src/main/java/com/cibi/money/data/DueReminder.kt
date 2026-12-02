@@ -26,7 +26,7 @@ fun dueReminders(
             due +=
                 DueReminder(
                     "debt:${debt.id}:$date:$days",
-                    "${debt.name} payment due",
+                    if (debt.kind == "lent") "Collection due from ${debt.name}" else "${debt.name} payment due",
                     "${formatAmountMinor(outstanding(debt, currentOperations))} due $date",
                 )
         }

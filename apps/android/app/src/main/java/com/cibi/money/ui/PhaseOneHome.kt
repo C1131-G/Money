@@ -208,14 +208,13 @@ private fun SettingsScreen(
         ) { selected ->
             reminderDays = selected
             preferences.edit().putInt("days:$ownerId", selected.toInt()).apply()
-            if (selected != "-1") {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    repository.scheduleReminders()
-                }
+            if (selected != "-1" &&
+                Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                repository.scheduleReminders()
             }
         }
         if (reminderDays != "-1" && !notificationsAllowed) {

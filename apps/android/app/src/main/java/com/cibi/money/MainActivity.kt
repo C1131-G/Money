@@ -2,6 +2,7 @@ package com.cibi.money
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
@@ -173,6 +174,7 @@ class MainActivity : FragmentActivity() {
             busy = true
             try {
                 client.auth.signOut()
+                getSystemService(NotificationManager::class.java).cancelAll()
             } catch (_: Exception) {
                 message = "Could not sign out. Try again."
             } finally {
