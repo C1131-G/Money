@@ -29,6 +29,7 @@ import com.cibi.money.data.Operation
 import com.cibi.money.data.budgetSpent
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.parseSignedAmountMinor
+import java.math.BigDecimal
 import java.time.YearMonth
 
 @Composable
@@ -101,7 +102,7 @@ private fun BudgetEditor(
     onDismiss: () -> Unit,
     onSave: (Long) -> Unit,
 ) {
-    var amount by remember(existing?.id) { mutableStateOf(existing?.limitMinor?.let { "%.2f".format(it / 100.0) } ?: "") }
+    var amount by remember(existing?.id) { mutableStateOf(existing?.limitMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "") }
     val limit = parseSignedAmountMinor(amount)
     AlertDialog(
         onDismissRequest = onDismiss,
