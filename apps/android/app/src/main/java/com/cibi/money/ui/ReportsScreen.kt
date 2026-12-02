@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +35,9 @@ import com.cibi.money.data.ReportLine
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.monthlyReport
 import com.cibi.money.data.reportCsv
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.YearMonth
 
 @Composable
@@ -44,8 +48,10 @@ fun ReportsScreen(
     debts: List<Debt>,
     cards: List<Card>,
     operations: List<Operation>,
+    onMessage: (String?) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var monthText by remember { mutableStateOf(YearMonth.now().toString()) }
     var selected by remember { mutableStateOf<Set<String>?>(null) }
     val month = runCatching { YearMonth.parse(monthText) }.getOrNull()
@@ -53,8 +59,16 @@ fun ReportsScreen(
     val export =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
             if (uri != null && report != null) {
-                context.contentResolver.openOutputStream(uri)?.use { stream ->
-                    stream.write(reportCsv(report, accounts, categories, debts, cards).toByteArray(Charsets.UTF_8))
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val stream = requireNotNull(context.contentResolver.openOutputStream(uri))
+                            stream.use { it.write(reportCsv(report, accounts, categories, debts, cards).toByteArray(Charsets.UTF_8)) }
+                        }
+                        onMessage(null)
+                    } catch (_: Exception) {
+                        onMessage("Could not export CSV.")
+                    }
                 }
             }
         }

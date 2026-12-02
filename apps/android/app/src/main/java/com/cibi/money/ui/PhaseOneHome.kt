@@ -86,7 +86,7 @@ fun PhaseOneHome(
                         "Accounts"
                 })
             "Entries" -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
-            "Reports" -> ReportsScreen(accounts, categories, budgets, debts, cards, operations)
+            "Reports" -> ReportsScreen(accounts, categories, budgets, debts, cards, operations, onMessage)
             "Debts" -> DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit)
             "Cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit)
             "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit)

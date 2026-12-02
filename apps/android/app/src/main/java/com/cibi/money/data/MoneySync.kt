@@ -2,6 +2,7 @@ package com.cibi.money.data
 
 import androidx.room.withTransaction
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
