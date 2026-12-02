@@ -2,7 +2,6 @@ package com.cibi.money.data
 
 import androidx.room.withTransaction
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,13 +66,13 @@ class MoneySync(
     }
 
     suspend fun pull(ownerId: String) {
-        val accounts = client.from("money_accounts").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteAccount>()
-        val categories = client.from("money_categories").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteCategory>()
-        val budgets = client.from("money_budgets").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteBudget>()
-        val debts = client.from("money_debts").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteDebt>()
-        val cards = client.from("money_cards").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteCard>()
-        val operations = client.from("money_operations").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteOperation>()
-        val legacy = client.from("money_entries").select { filter { eq("user_id", ownerId) } }.decodeList<MoneyEntry>()
+        val accounts = client.moneyRows<RemoteAccount>("money_accounts", ownerId)
+        val categories = client.moneyRows<RemoteCategory>("money_categories", ownerId)
+        val budgets = client.moneyRows<RemoteBudget>("money_budgets", ownerId)
+        val debts = client.moneyRows<RemoteDebt>("money_debts", ownerId)
+        val cards = client.moneyRows<RemoteCard>("money_cards", ownerId)
+        val operations = client.moneyRows<RemoteOperation>("money_operations", ownerId)
+        val legacy = client.moneyRows<MoneyEntry>("money_entries", ownerId)
         database.withTransaction {
             accounts.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }
             categories.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }

@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.room.withTransaction
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
@@ -122,7 +121,7 @@ class ReceiptRepository(
     }
 
     private suspend fun pull(ownerId: String) {
-        val remote = client.from("money_receipts").select { filter { eq("user_id", ownerId) } }.decodeList<RemoteReceipt>()
+        val remote = client.moneyRows<RemoteReceipt>("money_receipts", ownerId)
         remote.forEach { receipt ->
             val local = dao.receipt(ownerId, receipt.id)
             if (receipt.deletedAt != null) {
