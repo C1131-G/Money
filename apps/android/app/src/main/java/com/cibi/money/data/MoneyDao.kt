@@ -12,7 +12,10 @@ interface MoneyDao {
     fun receipts(ownerId: String): Flow<List<Receipt>>
 
     @Query("SELECT * FROM receipts WHERE ownerId = :ownerId AND operationId = :operationId")
-    suspend fun receiptsForOperation(ownerId: String, operationId: String): List<Receipt>
+    suspend fun receiptsForOperation(
+        ownerId: String,
+        operationId: String,
+    ): List<Receipt>
 
     @Query("SELECT * FROM receipts WHERE ownerId = :ownerId AND state != 'synced'")
     suspend fun pendingReceipts(ownerId: String): List<Receipt>
@@ -21,13 +24,19 @@ interface MoneyDao {
     suspend fun pendingReceiptCount(ownerId: String): Int
 
     @Query("SELECT * FROM receipts WHERE ownerId = :ownerId AND id = :id")
-    suspend fun receipt(ownerId: String, id: String): Receipt?
+    suspend fun receipt(
+        ownerId: String,
+        id: String,
+    ): Receipt?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(receipt: Receipt)
 
     @Query("DELETE FROM receipts WHERE ownerId = :ownerId AND id = :id")
-    suspend fun deleteReceipt(ownerId: String, id: String)
+    suspend fun deleteReceipt(
+        ownerId: String,
+        id: String,
+    )
 
     @Query("SELECT * FROM accounts WHERE ownerId = :ownerId ORDER BY name")
     fun accounts(ownerId: String): Flow<List<Account>>

@@ -23,7 +23,12 @@ fun dueReminders(
         val date = LocalDate.parse(requireNotNull(debt.dueOn))
         val days = ChronoUnit.DAYS.between(today, date).toInt()
         if (days in setOf(0, advanceDays) && outstanding(debt, currentOperations) > 0) {
-            due += DueReminder("debt:${debt.id}:$date:$days", "${debt.name} payment due", "${formatAmountMinor(outstanding(debt, currentOperations))} due $date")
+            due +=
+                DueReminder(
+                    "debt:${debt.id}:$date:$days",
+                    "${debt.name} payment due",
+                    "${formatAmountMinor(outstanding(debt, currentOperations))} due $date",
+                )
         }
     }
     cards.filter { !it.deleted }.forEach { card ->

@@ -51,11 +51,12 @@ fun EntriesScreen(
 ) {
     val receipts by remember(ownerId) { repository.receipts.receipts(ownerId) }.collectAsState(emptyList())
     var receiptOperationId by remember { mutableStateOf<String?>(null) }
-    val pickReceipt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val operationId = receiptOperationId
-        if (uri != null && operationId != null) submit { repository.receipts.add(ownerId, operationId, uri) }
-        receiptOperationId = null
-    }
+    val pickReceipt =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val operationId = receiptOperationId
+            if (uri != null && operationId != null) submit { repository.receipts.add(ownerId, operationId, uri) }
+            receiptOperationId = null
+        }
     var editing by remember { mutableStateOf<Operation?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Operation?>(null) }

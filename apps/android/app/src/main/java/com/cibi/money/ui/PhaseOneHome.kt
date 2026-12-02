@@ -186,9 +186,10 @@ private fun SettingsScreen(
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("cmon-reminders", Context.MODE_PRIVATE) }
     var reminderDays by remember(ownerId) { mutableStateOf(preferences.getInt("days:$ownerId", 3).toString()) }
-    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) repository.scheduleReminders()
-    }
+    val requestNotifications =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) repository.scheduleReminders()
+        }
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         TintedButton(onClick = { onLockChanged(!lockEnabled) }) { Text(if (lockEnabled) "Turn off app lock" else "Turn on app lock") }
@@ -201,7 +202,9 @@ private fun SettingsScreen(
             reminderDays = selected
             preferences.edit().putInt("days:$ownerId", selected.toInt()).apply()
             if (selected != "-1") {
-                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
                     requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     repository.scheduleReminders()

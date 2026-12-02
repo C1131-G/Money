@@ -1,9 +1,9 @@
 package com.cibi.money.data
 
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class DueRemindersTest {
     private val debt = Debt("debt", "owner", "borrowed", "Friend", 5_000, "2026-01-01", "2026-02-10")
@@ -18,7 +18,21 @@ class DueRemindersTest {
 
     @Test
     fun paidBalancesDoNotRemind() {
-        val payment = Operation("pay", "owner", "debt_payment", 5_000, "bank", null, null, null, "", "2026-02-06", "2026-02-06T00:00:00Z", debtId = "debt")
+        val payment =
+            Operation(
+                "pay",
+                "owner",
+                "debt_payment",
+                5_000,
+                "bank",
+                null,
+                null,
+                null,
+                "",
+                "2026-02-06",
+                "2026-02-06T00:00:00Z",
+                debtId = "debt",
+            )
         assertTrue(dueReminders(LocalDate.of(2026, 2, 7), 3, listOf(debt), emptyList(), listOf(payment)).isEmpty())
         assertTrue(dueReminders(LocalDate.of(2026, 2, 7), -1, listOf(debt), listOf(card), emptyList()).isEmpty())
     }

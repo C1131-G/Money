@@ -43,6 +43,8 @@ abstract class MoneyDatabase : RoomDatabase() {
         val MIGRATION_3_4 =
             object : Migration(3, 4) {
                 override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE `debts` ADD COLUMN `deletedAt` TEXT")
+                    db.execSQL("ALTER TABLE `cards` ADD COLUMN `deletedAt` TEXT")
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS `receipts` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `fileName` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, `storagePath` TEXT NOT NULL, `state` TEXT NOT NULL, `error` TEXT, PRIMARY KEY(`id`))",
                     )

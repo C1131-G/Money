@@ -46,8 +46,11 @@ class MoneyMigrationTest {
             old.version = 2
             old.close()
 
-            val upgraded = Room.databaseBuilder(context, MoneyDatabase::class.java, name)
-                .addMigrations(MoneyDatabase.MIGRATION_2_3, MoneyDatabase.MIGRATION_3_4).build()
+            val upgraded =
+                Room
+                    .databaseBuilder(context, MoneyDatabase::class.java, name)
+                    .addMigrations(MoneyDatabase.MIGRATION_2_3, MoneyDatabase.MIGRATION_3_4)
+                    .build()
             val account =
                 upgraded
                     .money()

@@ -1,11 +1,19 @@
 package com.cibi.money.data
 
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.YearMonth
 
 data class ReportLine(
     val label: String,
     val amountMinor: Long,
+    val entries: List<Operation>,
+)
+
+data class BudgetReportLine(
+    val label: String,
+    val limitMinor: Long,
+    val spentMinor: Long,
     val entries: List<Operation>,
 )
 
@@ -15,6 +23,7 @@ data class MonthlyReport(
     val expenseMinor: Long,
     val budgetLimitMinor: Long,
     val budgetSpentMinor: Long,
+    val budgetLines: List<BudgetReportLine>,
     val accountBalances: List<ReportLine>,
     val debtBalances: List<ReportLine>,
     val cardBalances: List<ReportLine>,
@@ -30,14 +39,38 @@ fun monthlyReport(
     debts: List<Debt>,
     cards: List<Card>,
     operations: List<Operation>,
+    asOf: LocalDate = LocalDate.now(),
 ): MonthlyReport {
-    val end = month.atEndOfMonth().toString()
+    val end = minOf(month.atEndOfMonth(), asOf).toString()
     val throughEnd = operations.filter { !it.deleted && it.entryDate <= end }
     val entries = throughEnd.filter { it.entryDate.startsWith(month.toString()) }
     val categoryLines =
         categories.mapNotNull { category ->
             val matching = entries.filter { it.categoryId == category.id }
-            if (matching.isEmpty()) null else ReportLine(category.name, if (category.kind == "income") totalIncome(matching) else totalSpent(matching), matching)
+            if (matching.isEmpty()) {
+                null
+            } else {
+                ReportLine(
+                    category.name,
+                    if (category.kind ==
+                        "income"
+                    ) {
+                        totalIncome(matching)
+                    } else {
+                        totalSpent(matching)
+                    },
+                    matching,
+                )
+            }
+        }
+    val budgetLines =
+        budgets.filter { it.month == month.toString() }.map { budget ->
+            BudgetReportLine(
+                categories.firstOrNull { it.id == budget.categoryId }?.name ?: "Category",
+                budget.limitMinor,
+                budgetSpent(budget, entries),
+                entries.filter { it.categoryId == budget.categoryId },
+            )
         }
     return MonthlyReport(
         month = month,
@@ -45,15 +78,26 @@ fun monthlyReport(
         expenseMinor = totalSpent(entries),
         budgetLimitMinor = budgets.filter { it.month == month.toString() }.sumOf { it.limitMinor },
         budgetSpentMinor = budgets.filter { it.month == month.toString() }.sumOf { budgetSpent(it, entries) },
-        accountBalances = accounts.filter { it.openedOn <= end }.map { account ->
-            ReportLine(account.name, balance(account, throughEnd), entries.filter { it.fromAccountId == account.id || it.toAccountId == account.id })
-        },
-        debtBalances = debts.filter { it.openedOn <= end }.map { debt ->
-            ReportLine(debt.name, outstanding(debt, throughEnd), entries.filter { it.debtId == debt.id })
-        },
-        cardBalances = cards.filter { it.openedOn <= end }.map { card ->
-            ReportLine(card.name, cardOwed(card, throughEnd), entries.filter { it.cardId == card.id })
-        },
+        budgetLines = budgetLines,
+        accountBalances =
+            accounts.filter { it.openedOn <= end }.map { account ->
+                ReportLine(
+                    account.name,
+                    balance(account, throughEnd),
+                    entries.filter {
+                        it.fromAccountId == account.id ||
+                            it.toAccountId == account.id
+                    },
+                )
+            },
+        debtBalances =
+            debts.filter { it.openedOn <= end && (it.deletedAt == null || it.deletedAt.take(10) > end) }.map { debt ->
+                ReportLine(debt.name, outstanding(debt, throughEnd), entries.filter { it.debtId == debt.id })
+            },
+        cardBalances =
+            cards.filter { it.openedOn <= end && (it.deletedAt == null || it.deletedAt.take(10) > end) }.map { card ->
+                ReportLine(card.name, cardOwed(card, throughEnd), entries.filter { it.cardId == card.id })
+            },
         categories = categoryLines,
         entries = entries,
     )

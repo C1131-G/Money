@@ -24,7 +24,11 @@ class MoneyRepository(
     private val dao = database.money()
     val receipts = ReceiptRepository(context, database, client) { scheduleSync() }
     val sync = MoneySync(database, client, receipts)
-    val phaseTwo = DebtCardRepository(database) { scheduleSync() }
+    val phaseTwo =
+        DebtCardRepository(database) {
+            scheduleSync()
+            scheduleReminders()
+        }
 
     fun databaseDao() = database.money()
 
@@ -178,6 +182,7 @@ class MoneyRepository(
             dao.enqueue(command(operation.ownerId, "operation", operation.id, expected, changed.payload()))
         }
         scheduleSync()
+        scheduleReminders()
     }
 
     suspend fun deleteOperation(operation: Operation) {

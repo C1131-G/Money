@@ -50,19 +50,23 @@ fun ReportsScreen(
     var selected by remember { mutableStateOf<List<Operation>?>(null) }
     val month = runCatching { YearMonth.parse(monthText) }.getOrNull()
     val report = month?.let { monthlyReport(it, accounts, categories, budgets, debts, cards, operations) }
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null && report != null) {
-            context.contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(reportCsv(report, accounts, categories, debts, cards).toByteArray(Charsets.UTF_8))
+    val export =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+            if (uri != null && report != null) {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(reportCsv(report, accounts, categories, debts, cards).toByteArray(Charsets.UTF_8))
+                }
             }
         }
-    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Reports", style = MaterialTheme.typography.headlineMedium)
-        AppleTextField(monthText, { monthText = it; selected = null }, label = { Text("Month YYYY-MM") }, singleLine = true)
+        AppleTextField(monthText, {
+            monthText = it
+            selected = null
+        }, label = { Text("Month YYYY-MM") }, singleLine = true)
         if (report == null) {
             Text("Enter a valid calendar month.", color = Apple.colors.red)
             return@Column
@@ -71,12 +75,32 @@ fun ReportsScreen(
             Text("Monthly overview", style = MaterialTheme.typography.titleLarge)
             TintedButton(onClick = { export.launch("cmon-${report.month}.csv") }) { Text("Export CSV") }
         }
-        ReportRow("Income", report.incomeMinor, report.entries.filter { it.kind in setOf("income", "debt_interest_received") }) { selected = it }
-        ReportRow("Spending", report.expenseMinor, report.entries.filter {
-            it.kind in setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
-        }) { selected = it }
+        ReportRow("Income", report.incomeMinor, report.entries.filter { it.kind in setOf("income", "debt_interest_received") }) {
+            selected =
+                it
+        }
+        ReportRow(
+            "Spending",
+            report.expenseMinor,
+            report.entries.filter {
+                it.kind in setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
+            },
+        ) { selected = it }
         Text("Budget ${formatAmountMinor(report.budgetLimitMinor)} · Used ${formatAmountMinor(report.budgetSpentMinor)}")
         Text("Budget remaining ${formatAmountMinor(report.budgetLimitMinor - report.budgetSpentMinor)}")
+        report.budgetLines.forEach { line ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        selected = line.entries
+                    }.padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(line.label)
+                Text("${formatAmountMinor(line.spentMinor)} / ${formatAmountMinor(line.limitMinor)}")
+            }
+        }
         ReportSection("Categories", report.categories) { selected = it }
         ReportSection("Accounts at month end", report.accountBalances) { selected = it }
         ReportSection("Debts at month end", report.debtBalances) { selected = it }
@@ -112,7 +136,10 @@ private fun ReportRow(
     entries: List<Operation>,
     onSelect: (List<Operation>) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().clickable { onSelect(entries) }.padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onSelect(entries) }.padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text(title)
         Text(formatAmountMinor(amountMinor))
     }

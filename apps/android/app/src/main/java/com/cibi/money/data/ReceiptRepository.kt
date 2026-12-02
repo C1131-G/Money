@@ -25,7 +25,11 @@ class ReceiptRepository(
 
     fun receipts(ownerId: String) = dao.receipts(ownerId)
 
-    suspend fun add(ownerId: String, operationId: String, uri: Uri) {
+    suspend fun add(
+        ownerId: String,
+        operationId: String,
+        uri: Uri,
+    ) {
         val operation = requireNotNull(dao.operation(operationId, ownerId)) { "Save the transaction before adding a receipt." }
         require(!operation.deleted) { "This transaction was deleted." }
         require(dao.receiptsForOperation(ownerId, operationId).count { it.state !in setOf("delete", "cancel") } < 3) {
@@ -55,7 +59,10 @@ class ReceiptRepository(
         scheduleSync()
     }
 
-    suspend fun deleteForOperation(ownerId: String, operationId: String) {
+    suspend fun deleteForOperation(
+        ownerId: String,
+        operationId: String,
+    ) {
         dao.receiptsForOperation(ownerId, operationId).filter { it.state !in setOf("delete", "cancel") }.forEach { delete(it) }
     }
 
@@ -67,7 +74,7 @@ class ReceiptRepository(
         file.parentFile?.mkdirs()
         val temporary = File(file.parentFile, "${file.name}.part")
         try {
-            bucket.downloadAuthenticatedTo(receipt.storagePath, temporary)
+            temporary.writeBytes(bucket.downloadAuthenticated(receipt.storagePath))
             require(temporary.length() in 1..10_485_760) { "Receipt is too large." }
             check(temporary.renameTo(file)) { "Could not cache receipt." }
             return file
@@ -88,6 +95,7 @@ class ReceiptRepository(
     }
 
     private suspend fun upload(receipt: Receipt) {
+        if (dao.pendingCount(receipt.ownerId, receipt.operationId) > 0) return
         val file = cacheFile(receipt)
         if (!file.exists()) {
             dao.save(receipt.copy(error = "Local receipt file is missing. Remove and add it again."))
@@ -95,7 +103,7 @@ class ReceiptRepository(
         }
         try {
             try {
-                bucket.upload(receipt.storagePath, file) { contentType = ContentType.parse(receipt.mimeType) }
+                bucket.upload(receipt.storagePath, file.readBytes()) { contentType = ContentType.parse(receipt.mimeType) }
             } catch (error: Exception) {
                 runCatching { bucket.info(receipt.storagePath) }.getOrElse { throw error }
             }
@@ -129,7 +137,10 @@ class ReceiptRepository(
         }
     }
 
-    private suspend fun saveRemote(receipt: Receipt, deleted: Boolean) {
+    private suspend fun saveRemote(
+        receipt: Receipt,
+        deleted: Boolean,
+    ) {
         client.postgrest.rpc(
             "money_save_receipt",
             buildJsonObject {
@@ -151,12 +162,23 @@ class ReceiptRepository(
 
     private fun fileName(uri: Uri): String {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) return cursor.getString(0)?.trim().orEmpty().ifBlank { "Receipt" }
+            if (cursor.moveToFirst()) {
+                return cursor
+                    .getString(
+                        0,
+                    )?.filterNot { Character.isISOControl(it) }
+                    ?.trim()
+                    .orEmpty()
+                    .ifBlank { "Receipt" }
+            }
         }
         return "Receipt"
     }
 
-    private fun copyLimited(uri: Uri, file: File): Long {
+    private fun copyLimited(
+        uri: Uri,
+        file: File,
+    ): Long {
         val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "Could not open receipt." }
         return input.use { source ->
             file.outputStream().use { target ->
@@ -176,15 +198,16 @@ class ReceiptRepository(
     }
 
     companion object {
-        fun extension(mime: String) = when (mime) {
-            "application/pdf" -> "pdf"
-            "image/jpeg" -> "jpg"
-            "image/png" -> "png"
-            "image/webp" -> "webp"
-            "image/heic" -> "heic"
-            "image/heif" -> "heif"
-            "image/gif" -> "gif"
-            else -> null
-        }
+        fun extension(mime: String) =
+            when (mime) {
+                "application/pdf" -> "pdf"
+                "image/jpeg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/heic" -> "heic"
+                "image/heif" -> "heif"
+                "image/gif" -> "gif"
+                else -> null
+            }
     }
 }

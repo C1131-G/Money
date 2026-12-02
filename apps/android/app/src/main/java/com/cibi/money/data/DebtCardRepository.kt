@@ -1,6 +1,7 @@
 package com.cibi.money.data
 
 import androidx.room.withTransaction
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -112,7 +113,14 @@ class DebtCardRepository(
 
     suspend fun deleteDebt(debt: Debt) {
         require(dao.activeDebtEntries(debt.ownerId, debt.id) == 0) { "Delete this debt's entries first." }
-        val changed = debt.copy(deleted = true, revision = debt.revision + 1, pending = true, conflict = false)
+        val changed =
+            debt.copy(
+                deleted = true,
+                deletedAt = Instant.now().toString(),
+                revision = debt.revision + 1,
+                pending = true,
+                conflict = false,
+            )
         database.withTransaction {
             dao.save(changed)
             dao.enqueue(MoneyRepository.command(debt.ownerId, "debt", debt.id, debt.revision, changed.payload()))
@@ -122,7 +130,14 @@ class DebtCardRepository(
 
     suspend fun deleteCard(card: Card) {
         require(dao.activeCardEntries(card.ownerId, card.id) == 0) { "Delete this card's entries first." }
-        val changed = card.copy(deleted = true, revision = card.revision + 1, pending = true, conflict = false)
+        val changed =
+            card.copy(
+                deleted = true,
+                deletedAt = Instant.now().toString(),
+                revision = card.revision + 1,
+                pending = true,
+                conflict = false,
+            )
         database.withTransaction {
             dao.save(changed)
             dao.enqueue(MoneyRepository.command(card.ownerId, "card", card.id, card.revision, changed.payload()))
