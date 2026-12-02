@@ -71,90 +71,101 @@ fun EntriesScreen(
                         ).any { it.contains(search, ignoreCase = true) }
                 )
         }
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Entries", style = MaterialTheme.typography.headlineMedium)
-            TintedButton(
-                onClick = { adding = true },
-                enabled = accounts.any { it.archivedAt == null } && categories.any { it.archivedAt == null },
-            ) { Text("Add") }
-        }
-        AppleTextField(search, {
-            search = it
-        }, label = { Text("Search note, account, category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        ChoiceField(
-            "Type",
-            kind,
-            listOf(
-                "all" to "All",
-                "expense" to "Expense",
-                "income" to "Income",
-                "refund" to "Refund",
-                "transfer" to "Transfer",
-                "adjustment_in" to "Adjustment in",
-                "adjustment_out" to "Adjustment out",
-            ),
-        ) { kind = it }
-        ChoiceField("Account", accountId, listOf("all" to "All accounts") + accounts.map { it.id to it.name }) { accountId = it }
-        ChoiceField("Category", categoryId, listOf("all" to "All categories") + categories.map { it.id to it.name }) { categoryId = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppleTextField(
-                fromDate,
-                { fromDate = it },
-                label = { Text("From YYYY-MM-DD") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            AppleTextField(toDate, { toDate = it }, label = { Text("To YYYY-MM-DD") }, singleLine = true, modifier = Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn {
-            items(filtered, key = { it.id }) { operation ->
-                Column(Modifier.fillMaxWidth().clickable { editing = operation }.padding(vertical = 12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            operation.kind.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(formatAmountMinor(operation.amountMinor))
-                    }
-                    Text(
-                        operation.entryDate + " · " +
-                            listOfNotNull(
-                                operation.fromAccountId?.let(accountNames::get),
-                                operation.toAccountId?.let(accountNames::get),
-                            ).joinToString(" → "),
-                    )
-                    operation.categoryId?.let(categoryNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
-                    if (operation.note.isNotBlank()) Text(operation.note)
-                    if (operation.pending) {
-                        Text(
-                            if (operation.conflict) "Sync conflict" else "Pending sync",
-                            color = if (operation.conflict) Apple.colors.red else Apple.colors.secondaryLabel,
-                        )
-                    }
-                    if (operation.conflict) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = { submit { repository.resolveConflict(ownerId, "operation", operation.id, true) } },
-                            ) { Text("Keep mine") }
-                            TextButton(
-                                onClick = { submit { repository.resolveConflict(ownerId, "operation", operation.id, false) } },
-                            ) { Text("Use cloud") }
-                        }
-                    }
-                    TextButton(onClick = { deleting = operation }) { Text("Delete") }
-                    HorizontalDivider()
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+        item {
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Entries", style = MaterialTheme.typography.headlineMedium)
+                    TintedButton(
+                        onClick = { adding = true },
+                        enabled = accounts.any { it.archivedAt == null } && categories.any { it.archivedAt == null },
+                    ) { Text("Add") }
                 }
+                AppleTextField(search, {
+                    search = it
+                }, label = { Text("Search note, account, category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                ChoiceField(
+                    "Type",
+                    kind,
+                    listOf(
+                        "all" to "All",
+                        "expense" to "Expense",
+                        "income" to "Income",
+                        "refund" to "Refund",
+                        "transfer" to "Transfer",
+                        "adjustment_in" to "Adjustment in",
+                        "adjustment_out" to "Adjustment out",
+                    ),
+                ) { kind = it }
+                ChoiceField("Account", accountId, listOf("all" to "All accounts") + accounts.map { it.id to it.name }) { accountId = it }
+                ChoiceField("Category", categoryId, listOf("all" to "All categories") + categories.map { it.id to it.name }) {
+                    categoryId =
+                        it
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppleTextField(
+                        fromDate,
+                        { fromDate = it },
+                        label = { Text("From YYYY-MM-DD") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppleTextField(
+                        toDate,
+                        { toDate = it },
+                        label = { Text("To YYYY-MM-DD") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            if (legacy.isNotEmpty() && kind == "all" && search.isBlank()) {
-                item { Text("Earlier history", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp)) }
-                items(legacy, key = { "legacy-${it.id}" }) { entry ->
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        Text("${entry.entryDate} · ${entry.kind} · ${formatAmountMinor(entry.amountMinor)}")
-                        if (entry.note.isNotBlank()) Text(entry.note)
-                        Text("History only · outside opening balances", color = Apple.colors.secondaryLabel)
+        }
+        items(filtered, key = { it.id }) { operation ->
+            Column(Modifier.fillMaxWidth().clickable { editing = operation }.padding(vertical = 12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        operation.kind.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(formatAmountMinor(operation.amountMinor))
+                }
+                Text(
+                    operation.entryDate + " · " +
+                        listOfNotNull(
+                            operation.fromAccountId?.let(accountNames::get),
+                            operation.toAccountId?.let(accountNames::get),
+                        ).joinToString(" → "),
+                )
+                operation.categoryId?.let(categoryNames::get)?.let { Text(it, color = Apple.colors.secondaryLabel) }
+                if (operation.note.isNotBlank()) Text(operation.note)
+                if (operation.pending) {
+                    Text(
+                        if (operation.conflict) "Sync conflict" else "Pending sync",
+                        color = if (operation.conflict) Apple.colors.red else Apple.colors.secondaryLabel,
+                    )
+                }
+                if (operation.conflict) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { submit { repository.resolveConflict(ownerId, "operation", operation.id, true) } },
+                        ) { Text("Keep mine") }
+                        TextButton(
+                            onClick = { submit { repository.resolveConflict(ownerId, "operation", operation.id, false) } },
+                        ) { Text("Use cloud") }
                     }
+                }
+                TextButton(onClick = { deleting = operation }) { Text("Delete") }
+                HorizontalDivider()
+            }
+        }
+        if (legacy.isNotEmpty() && kind == "all" && search.isBlank()) {
+            item { Text("Earlier history", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp)) }
+            items(legacy, key = { "legacy-${it.id}" }) { entry ->
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text("${entry.entryDate} · ${entry.kind} · ${formatAmountMinor(entry.amountMinor)}")
+                    if (entry.note.isNotBlank()) Text(entry.note)
+                    Text("History only · outside opening balances", color = Apple.colors.secondaryLabel)
                 }
             }
         }
@@ -169,7 +180,7 @@ fun EntriesScreen(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete entry?") },
-            text = { Text("This removes it from balances and reports. You can correct a mistaken deletion through history later.") },
+            text = { Text("This removes it from balances and spending totals.") },
             confirmButton = {
                 TextButton(onClick = {
                     submit { repository.deleteOperation(operation) }
