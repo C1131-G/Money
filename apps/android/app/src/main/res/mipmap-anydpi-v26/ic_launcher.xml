@@ -4,4 +4,3 @@
     <foreground android:drawable="@drawable/ic_money_foreground" />
     <monochrome android:drawable="@drawable/ic_money_monochrome" />
 </adaptive-icon>
-
