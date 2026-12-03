@@ -60,7 +60,8 @@ class PhaseFourRepository(
         operation: Operation?,
     ) {
         require(!template.archived)
-        require(LocalDate.parse(scheduledOn) in occurrences(template, LocalDate.now()))
+        val scheduled = LocalDate.parse(scheduledOn)
+        require(scheduled in occurrences(template, if (operation == null) LocalDate.now().plusYears(2) else LocalDate.now()))
         val id = occurrenceId(template.id, scheduledOn)
         require(phaseDao.decision(id, template.ownerId) == null) { "This occurrence was already confirmed or skipped." }
         if (operation != null) {

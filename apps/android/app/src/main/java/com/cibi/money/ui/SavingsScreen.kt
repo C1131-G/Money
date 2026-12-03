@@ -133,11 +133,8 @@ fun SavingsScreen(
                 if (event.conflict) {
                     Row {
                         TextButton(
-                            onClick = { submit { repository.resolveConflict(ownerId, "savings_event", event.id, true) } },
-                        ) { Text("Keep mine") }
-                        TextButton(
                             onClick = { submit { repository.resolveConflict(ownerId, "savings_event", event.id, false) } },
-                        ) { Text("Use cloud") }
+                        ) { Text("Use cloud, then correct") }
                     }
                 }
             }

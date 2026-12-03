@@ -39,6 +39,9 @@ class PhaseFourSync(
         recordId: String,
         keepLocal: Boolean,
     ) {
+        require(!keepLocal || entity !in setOf("recurring_decision", "savings_event")) {
+            "This history record cannot be overwritten. Use the cloud version, then add a correction."
+        }
         val remote: Any? =
             when (entity) {
                 "recurring_template" ->
@@ -84,6 +87,23 @@ class PhaseFourSync(
             }
         database.withTransaction {
             money.removeCommands(ownerId, recordId)
+            if (!keepLocal &&
+                local is RecurringDecision &&
+                local.operationId != null &&
+                (remote as? RecurringDecision)?.operationId != local.operationId
+            ) {
+                money.operation(local.operationId, ownerId)?.let { operation ->
+                    if (!operation.deleted) {
+                        val removed = operation.copy(deleted = true, revision = operation.revision + 1, pending = true, conflict = false)
+                        money.save(removed)
+                        money.enqueue(MoneyRepository.command(ownerId, "operation", operation.id, operation.revision, removed.payload()))
+                        money
+                            .receiptsForOperation(ownerId, operation.id)
+                            .filter { it.state !in setOf("delete", "cancel") }
+                            .forEach { money.save(it.copy(state = if (it.state == "upload") "cancel" else "delete", error = null)) }
+                    }
+                }
+            }
             if (keepLocal && local != null) {
                 val revision =
                     when (remote) {

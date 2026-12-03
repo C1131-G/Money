@@ -86,6 +86,9 @@ fun RecurringScreen(
         if (templates.isEmpty()) item { Text("Add a bill, subscription, income, transfer, or payment schedule.") }
         items(templates, key = { it.id }) { template ->
             Column {
+                val next =
+                    occurrences(template, today.plusYears(2))
+                        .firstOrNull { it.isAfter(today) && occurrenceId(template.id, it.toString()) !in decided }
                 Text(template.name, style = MaterialTheme.typography.titleMedium)
                 Text(
                     "${template.cadence.replaceFirstChar { it.uppercase() }} · ${template.kind.replace(
@@ -100,6 +103,10 @@ fun RecurringScreen(
                     color = Apple.colors.secondaryLabel,
                 )
                 if (template.pending) Text(if (template.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
+                if (next != null) {
+                    Text("Next expected $next", color = Apple.colors.secondaryLabel)
+                    TextButton(onClick = { submit { repository.phaseFour.decide(template, next.toString(), null) } }) { Text("Skip next") }
+                }
                 TextButton(onClick = { editing = template }) { Text("Edit or set end date") }
                 if (template.conflict) {
                     Row {
@@ -126,11 +133,8 @@ fun RecurringScreen(
                 if (decision.conflict) {
                     Row {
                         TextButton(
-                            onClick = { submit { repository.resolveConflict(ownerId, "recurring_decision", decision.id, true) } },
-                        ) { Text("Keep mine") }
-                        TextButton(
                             onClick = { submit { repository.resolveConflict(ownerId, "recurring_decision", decision.id, false) } },
-                        ) { Text("Use cloud") }
+                        ) { Text("Use cloud decision") }
                     }
                 }
             }

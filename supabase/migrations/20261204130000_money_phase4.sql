@@ -110,6 +110,9 @@ declare
     v_amount bigint;
     v_balance bigint;
     v_earmarked bigint;
+    v_cadence text;
+    v_start date;
+    v_scheduled date;
 begin
     if v_user is null then raise exception 'Not signed in'; end if;
     if p_command_id is null or v_id is null or p_expected_revision < 0 then raise exception 'Invalid command'; end if;
@@ -152,7 +155,14 @@ begin
         if p_expected_revision <> 0 then raise exception 'money_conflict'; end if;
         if exists (select 1 from public.money_recurring_decisions where id = v_id) then raise exception 'money_conflict'; end if;
         if p_record->>'status' not in ('confirmed','skipped') or (v_operation is not null) <> (p_record->>'status' = 'confirmed') then raise exception 'Invalid decision'; end if;
-        if not exists (select 1 from public.money_recurring_templates where id = v_template and user_id = v_user and start_on <= (p_record->>'scheduled_on')::date and (end_on is null or end_on >= (p_record->>'scheduled_on')::date)) then raise exception 'Invalid schedule'; end if;
+        v_scheduled := (p_record->>'scheduled_on')::date;
+        select cadence,start_on into v_cadence,v_start from public.money_recurring_templates
+        where id = v_template and user_id = v_user and start_on <= v_scheduled and (end_on is null or end_on >= v_scheduled);
+        if not found then raise exception 'Invalid schedule'; end if;
+        if (v_cadence = 'weekly' and (v_scheduled - v_start) % 7 <> 0)
+            or (v_cadence in ('monthly','yearly') and extract(day from v_scheduled)::integer <>
+                least(extract(day from v_start)::integer,extract(day from (date_trunc('month',v_scheduled)::date + interval '1 month - 1 day'))::integer))
+            or (v_cadence = 'yearly' and extract(month from v_scheduled) <> extract(month from v_start)) then raise exception 'Invalid schedule date'; end if;
         if v_operation is not null and not exists (select 1 from public.money_operations o join public.money_recurring_templates t on t.id = v_template where o.id = v_operation and o.user_id = v_user and o.deleted_at is null and o.kind = t.kind) then raise exception 'Invalid confirmed operation'; end if;
         if exists (select 1 from public.money_recurring_decisions where template_id = v_template and scheduled_on = (p_record->>'scheduled_on')::date) then raise exception 'money_conflict'; end if;
         insert into public.money_recurring_decisions(id,user_id,template_id,scheduled_on,status,operation_id)
