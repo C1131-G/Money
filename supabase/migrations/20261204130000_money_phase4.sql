@@ -21,6 +21,7 @@ create table public.money_recurring_templates (
 create index money_recurring_templates_owner_idx on public.money_recurring_templates(user_id);
 alter table public.money_recurring_templates enable row level security;
 create policy money_recurring_templates_read on public.money_recurring_templates for select to authenticated using ((select auth.uid()) = user_id);
+revoke all on public.money_recurring_templates from anon, authenticated;
 grant select on public.money_recurring_templates to authenticated;
 
 create table public.money_recurring_decisions (
@@ -36,8 +37,10 @@ create table public.money_recurring_decisions (
     check ((status = 'confirmed') = (operation_id is not null))
 );
 create index money_recurring_decisions_owner_idx on public.money_recurring_decisions(user_id);
+create unique index money_recurring_decisions_operation_idx on public.money_recurring_decisions(operation_id) where operation_id is not null;
 alter table public.money_recurring_decisions enable row level security;
 create policy money_recurring_decisions_read on public.money_recurring_decisions for select to authenticated using ((select auth.uid()) = user_id);
+revoke all on public.money_recurring_decisions from anon, authenticated;
 grant select on public.money_recurring_decisions to authenticated;
 
 create table public.money_savings_goals (
@@ -54,6 +57,7 @@ create table public.money_savings_goals (
 create index money_savings_goals_owner_idx on public.money_savings_goals(user_id);
 alter table public.money_savings_goals enable row level security;
 create policy money_savings_goals_read on public.money_savings_goals for select to authenticated using ((select auth.uid()) = user_id);
+revoke all on public.money_savings_goals from anon, authenticated;
 grant select on public.money_savings_goals to authenticated;
 
 create table public.money_savings_events (
@@ -72,6 +76,7 @@ create index money_savings_events_account_idx on public.money_savings_events(acc
 create index money_savings_events_goal_idx on public.money_savings_events(goal_id);
 alter table public.money_savings_events enable row level security;
 create policy money_savings_events_read on public.money_savings_events for select to authenticated using ((select auth.uid()) = user_id);
+revoke all on public.money_savings_events from anon, authenticated;
 grant select on public.money_savings_events to authenticated;
 
 create function public.money_prevent_earmark_archive() returns trigger language plpgsql set search_path = '' as $$
