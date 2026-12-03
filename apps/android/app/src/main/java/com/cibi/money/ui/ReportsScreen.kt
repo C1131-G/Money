@@ -66,7 +66,8 @@ fun ReportsScreen(
     val income = report.entries.filter { it.kind in setOf("income", "debt_interest_received") }
     val spending =
         report.entries.filter {
-            it.kind in setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
+            it.kind in
+                setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge", "debt_writeoff")
         }
     Page("Reports", "One month at a time.", onBack = onBack) {
         item {
@@ -121,7 +122,7 @@ fun ReportsScreen(
                     entries.forEachIndexed { index, entry ->
                         if (index > 0) CellDivider()
                         ValueRow(
-                            entry.kind.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                            entryTitle(entry.kind),
                             value = formatAmountMinor(entry.amountMinor),
                             detail = readableDate(entry.entryDate) + if (entry.note.isNotBlank()) " · ${entry.note}" else "",
                         )

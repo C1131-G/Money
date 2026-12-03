@@ -27,7 +27,7 @@ Existing `money_entries` stay visible as read-only historical entries. They do n
 
 ## Phase 2 debts and credit cards
 
-Track money borrowed from someone, money lent to someone, and loans to repay. Each has a person or lender, an opening amount already outstanding, and an optional due date. Record new borrowing or lending through a selected account, partial repayments, and actual interest charges or receipts. Repayments cover charged interest before principal. Opening amounts do not move cash.
+Track money borrowed from someone, money lent to someone, and loans to repay. Each has a person or lender, an opening amount already outstanding, and an optional due date. Record new borrowing or lending through a selected account, partial repayments, and actual interest charges or receipts. Repayments cover charged interest before principal. Opening amounts do not move cash. If money you lent is not coming back, **Not coming back** writes it off with an optional note: it leaves the amount owed to you, counts as spending (a loss) on that date, and moves no cash. Delete that entry to undo it. This needs `supabase/migrations/20261206000000_money_debt_writeoff.sql`.
 
 Track each credit card with its opening amount owed, monthly statement day, and payment due day. Card purchases and interest count as expenses on their entry dates and can use expense categories and budgets. Card refunds reduce spending and the amount owed. Paying a card reduces the chosen bank, cash, or wallet balance and the card balance without counting as a second expense. Cmon shows the current amount owed, billed amount, current cycle spending, and in-app due status. These records use the same offline queue, sync conflict choices, and edit or delete correction flow as Phase 1.
 

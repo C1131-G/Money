@@ -39,6 +39,7 @@ fun DebtsScreen(
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Debt?>(null) }
     var recording by remember { mutableStateOf<Debt?>(null) }
+    var writingOff by remember { mutableStateOf<Debt?>(null) }
     var deleting by remember { mutableStateOf<Debt?>(null) }
     val shown = debts.filter { !it.deleted || it.pending }
     Page("Debts and lending", "Borrowed, lent and loans.", onBack = onBack, onAdd = { creating = true }, addDescription = "Add debt") {
@@ -63,9 +64,27 @@ fun DebtsScreen(
                     CellDivider()
                     ValueRow("Interest", formatAmountMinor(breakdown.interestMinor))
                 }
+                val lost = operations.filter { !it.deleted && it.debtId == debt.id && it.kind == "debt_writeoff" }
+                if (lost.isNotEmpty()) {
+                    CellDivider()
+                    ValueRow(
+                        "Not coming back",
+                        formatAmountMinor(lost.sumOf { it.amountMinor }),
+                        detail =
+                            lost
+                                .map { it.note }
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                                .ifBlank { null },
+                    )
+                }
                 if (!debt.deleted) {
                     CellDivider()
                     ActionCell("Record movement", { recording = debt })
+                    if (debt.kind == "lent" && remaining > 0) {
+                        CellDivider()
+                        ActionCell("Not coming back", { writingOff = debt })
+                    }
                 }
                 SyncRows(
                     debt.pending,
@@ -97,6 +116,20 @@ fun DebtsScreen(
         DebtCardEntryEditor(ownerId, debt, null, accounts, categories, null, onDismiss = { recording = null }, onSave = {
             submit { repository.saveOperation(it) }
         })
+    }
+    writingOff?.let { debt ->
+        DebtCardEntryEditor(
+            ownerId,
+            debt,
+            null,
+            accounts,
+            categories,
+            null,
+            onDismiss = { writingOff = null },
+            onSave = { submit { repository.saveOperation(it) } },
+            startKind = "debt_writeoff",
+            startAmountMinor = outstanding(debt, operations),
+        )
     }
     deleting?.let { debt ->
         ConfirmDeleteDialog(

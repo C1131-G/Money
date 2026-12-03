@@ -6,14 +6,15 @@ private val accountIn = setOf("income", "refund", "adjustment_in", "transfer", "
 private val accountOut = setOf("expense", "adjustment_out", "transfer", "lend", "debt_payment", "card_payment")
 private val expenseKinds = setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
 private val incomeKinds = setOf("income", "debt_interest_received")
-private val debtKinds = setOf("borrow", "lend", "debt_payment", "debt_collection", "debt_interest_charge", "debt_interest_received")
+private val lentDebtKinds = setOf("lend", "debt_collection", "debt_interest_received", "debt_writeoff")
+private val debtKinds = lentDebtKinds + setOf("borrow", "debt_payment", "debt_interest_charge")
 private val cardKinds = setOf("card_purchase", "card_refund", "card_payment", "card_interest")
 
 suspend fun validateOperation(
     operation: Operation,
     dao: MoneyDao,
 ) {
-    require(operation.kind in accountIn + accountOut + expenseKinds + cardKinds)
+    require(operation.kind in accountIn + accountOut + expenseKinds + cardKinds + debtKinds)
     require(operation.amountMinor > 0 && operation.note.length <= 500)
     val date = LocalDate.parse(operation.entryDate)
     require(!date.isAfter(LocalDate.now()))
@@ -36,10 +37,7 @@ suspend fun validateOperation(
         require(!debt.deleted)
         require(debt.openedOn <= operation.entryDate)
         require(
-            when (operation.kind) {
-                "lend", "debt_collection", "debt_interest_received" -> debt.kind == "lent"
-                else -> debt.kind in setOf("borrowed", "loan")
-            },
+            if (operation.kind in lentDebtKinds) debt.kind == "lent" else debt.kind in setOf("borrowed", "loan"),
         )
     }
     operation.cardId?.let { id ->

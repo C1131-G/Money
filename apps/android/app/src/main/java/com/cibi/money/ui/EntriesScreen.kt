@@ -111,7 +111,7 @@ fun EntriesScreen(
         items(filtered, key = { it.id }) { operation ->
             InsetGroup {
                 ValueRow(
-                    operation.kind.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                    entryTitle(operation.kind),
                     value = formatAmountMinor(operation.amountMinor),
                     detail =
                         listOfNotNull(
@@ -185,6 +185,10 @@ fun EntriesScreen(
     }
 }
 
+/** The name shown for an entry type. */
+fun entryTitle(kind: String) =
+    if (kind == "debt_writeoff") "Not coming back" else kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
+
 private val entryKinds =
     listOf(
         "all" to "All",
@@ -200,6 +204,7 @@ private val entryKinds =
         "debt_collection" to "Debt collection",
         "debt_interest_charge" to "Debt interest charge",
         "debt_interest_received" to "Debt interest received",
+        "debt_writeoff" to "Not coming back",
         "card_purchase" to "Card purchase",
         "card_refund" to "Card refund",
         "card_payment" to "Card payment",

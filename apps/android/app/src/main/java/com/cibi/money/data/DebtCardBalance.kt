@@ -23,7 +23,7 @@ fun debtBreakdown(
             when (operation.kind) {
                 "borrow", "lend" -> principal = Math.addExact(principal, operation.amountMinor)
                 "debt_interest_charge" -> interest = Math.addExact(interest, operation.amountMinor)
-                "debt_collection" -> principal = Math.subtractExact(principal, operation.amountMinor)
+                "debt_collection", "debt_writeoff" -> principal = Math.subtractExact(principal, operation.amountMinor)
                 "debt_payment" -> {
                     val interestPayment = minOf(interest.coerceAtLeast(0), operation.amountMinor)
                     interest = Math.subtractExact(interest, interestPayment)

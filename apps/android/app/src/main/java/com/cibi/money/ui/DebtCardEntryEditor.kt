@@ -29,6 +29,8 @@ fun DebtCardEntryEditor(
     existing: Operation?,
     onDismiss: () -> Unit,
     onSave: (Operation) -> Unit,
+    startKind: String? = null,
+    startAmountMinor: Long? = null,
 ) {
     val kinds =
         when {
@@ -44,11 +46,15 @@ fun DebtCardEntryEditor(
                     "lend" to "Lend more",
                     "debt_collection" to "Receive repayment",
                     "debt_interest_received" to "Receive interest",
+                    "debt_writeoff" to "Not coming back",
                 )
             else -> listOf("borrow" to "Borrow more", "debt_payment" to "Repay", "debt_interest_charge" to "Interest charge")
         }
-    var kind by remember(existing?.id, debt?.id, card?.id) { mutableStateOf(existing?.kind ?: kinds.first().first) }
-    var amount by remember(existing?.id) { mutableStateOf(existing?.let { BigDecimal.valueOf(it.amountMinor, 2).toPlainString() } ?: "") }
+    var kind by remember(existing?.id, debt?.id, card?.id) { mutableStateOf(existing?.kind ?: startKind ?: kinds.first().first) }
+    var amount by remember(existing?.id) {
+        val minor = existing?.amountMinor ?: startAmountMinor
+        mutableStateOf(minor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "")
+    }
     var accountId by remember(existing?.id) { mutableStateOf(existing?.fromAccountId ?: existing?.toAccountId) }
     var categoryId by remember(existing?.id) { mutableStateOf(existing?.categoryId) }
     var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
@@ -118,6 +124,9 @@ fun DebtCardEntryEditor(
             DateField("Date", date, { date = it })
         }
         SheetField(note, { note = it }, "Note", singleLine = false)
+        if (kind == "debt_writeoff") {
+            SectionFooter("Counts as a loss on this date. No account balance changes. Delete the entry to undo.")
+        }
         if (parsedDate == null || parsedDate.isAfter(LocalDate.now())) {
             SectionFooter("Choose a date up to today.", color = Apple.colors.red)
         }
