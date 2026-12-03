@@ -177,10 +177,10 @@ fun EntriesScreen(
         })
     }
     if (adding || (editing != null && phaseTwoEntry == null && investment == null)) {
-        EntryEditor(ownerId, accounts, categories, editing, onDismiss = {
+        EntryEditor(ownerId, accounts, categories, debts, editing, onDismiss = {
             adding = false
             editing = null
-        }, onSave = { submit { repository.saveOperation(it) } })
+        }, onSave = { entry, person -> submit { repository.saveOperation(entry, person) } })
     }
     phaseTwoEntry?.let { entry ->
         val debt = debts.firstOrNull { it.id == entry.debtId }
@@ -204,7 +204,7 @@ fun EntriesScreen(
 /** The name shown for an entry type. */
 fun entryTitle(kind: String) =
     when (kind) {
-        "debt_writeoff" -> "Not coming back"
+        "debt_writeoff" -> "Written off"
         in investmentKinds -> investmentTitle(kind)
         else -> kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
@@ -224,7 +224,7 @@ private val entryKinds =
         "debt_collection" to "Debt collection",
         "debt_interest_charge" to "Debt interest charge",
         "debt_interest_received" to "Debt interest received",
-        "debt_writeoff" to "Not coming back",
+        "debt_writeoff" to "Written off",
         "card_purchase" to "Card purchase",
         "card_refund" to "Card refund",
         "card_payment" to "Card payment",

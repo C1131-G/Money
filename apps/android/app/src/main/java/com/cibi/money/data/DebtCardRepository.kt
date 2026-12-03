@@ -22,6 +22,7 @@ class DebtCardRepository(
         openingMinor: Long,
         dueOn: String?,
         note: String,
+        defaulted: Boolean,
     ) {
         require(kind in setOf("borrowed", "lent", "loan"))
         require(name.trim().length in 1..80 && openingMinor >= 0 && note.length <= 1000)
@@ -37,6 +38,7 @@ class DebtCardRepository(
                 dueOn,
                 pending = true,
                 note = note.trim(),
+                defaulted = defaulted && kind == "lent",
             )
         database.withTransaction {
             dao.save(debt)
@@ -51,12 +53,14 @@ class DebtCardRepository(
         openingMinor: Long,
         dueOn: String?,
         note: String,
+        defaulted: Boolean,
     ) {
         require(name.trim().length in 1..80 && openingMinor >= 0 && note.length <= 1000)
         dueOn?.let(LocalDate::parse)
         val changed =
             debt.copy(
                 note = note.trim(),
+                defaulted = defaulted && debt.kind == "lent",
                 name = name.trim(),
                 openingMinor = openingMinor,
                 dueOn = dueOn,

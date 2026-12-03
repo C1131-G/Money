@@ -52,6 +52,7 @@ fun Debt.payload(): JsonObject =
         put("opened_on", openedOn)
         dueOn?.let { put("due_on", it) }
         put("note", note)
+        put("defaulted", defaulted)
         put("deleted", deleted)
     }
 

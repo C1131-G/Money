@@ -12,6 +12,7 @@ import com.cibi.money.data.Account
 import com.cibi.money.data.Card
 import com.cibi.money.data.Category
 import com.cibi.money.data.Debt
+import com.cibi.money.data.NEW_CASH_ACCOUNT
 import com.cibi.money.data.Operation
 import com.cibi.money.data.parseAmountMinor
 import java.math.BigDecimal
@@ -31,6 +32,7 @@ fun DebtCardEntryEditor(
     onSave: (Operation) -> Unit,
     startKind: String? = null,
     startAmountMinor: Long? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     val kinds =
         when {
@@ -46,7 +48,7 @@ fun DebtCardEntryEditor(
                     "lend" to "Lend more",
                     "debt_collection" to "Receive repayment",
                     "debt_interest_received" to "Receive interest",
-                    "debt_writeoff" to "Not coming back",
+                    "debt_writeoff" to "Write off as loss",
                 )
             else -> listOf("borrow" to "Borrow more", "debt_payment" to "Repay", "debt_interest_charge" to "Interest charge")
         }
@@ -59,38 +61,46 @@ fun DebtCardEntryEditor(
     var categoryId by remember(existing?.id) { mutableStateOf(existing?.categoryId) }
     var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
-    // Money returned to you is marked as cash or bank.
+    // A repayment, either way, is marked cash or bank and need not move any of your balances.
     var inCash by remember(existing?.id) {
-        mutableStateOf(accounts.firstOrNull { it.id == existing?.toAccountId }?.let { it.kind == "cash" })
+        val account = accounts.firstOrNull { it.id == existing?.fromAccountId || it.id == existing?.toAccountId }
+        mutableStateOf(existing?.paymentMethod?.let { it == "cash" } ?: account?.let { it.kind == "cash" })
+    }
+    var changesBalance by remember(existing?.id) {
+        mutableStateOf(existing == null || existing.fromAccountId != null || existing.toAccountId != null)
     }
     val fromAccount = kind in setOf("lend", "debt_payment", "card_payment")
     val toAccount = kind in setOf("borrow", "debt_collection", "debt_interest_received")
-    val accountNeeded = fromAccount || toAccount
+    val repayment = kind == "debt_payment" || kind == "debt_collection"
+    val usesAccount = (fromAccount || toAccount) && (!repayment || changesBalance)
     val categoryNeeded = kind in setOf("card_purchase", "card_refund", "card_interest", "debt_interest_charge", "debt_interest_received")
     val categoryKind = if (kind == "debt_interest_received") "income" else "expense"
     val parsedDate = runCatching { LocalDate.parse(date) }.getOrNull()
     val amountMinor = parseAmountMinor(amount)
     val chosenAccount = accounts.firstOrNull { it.id == accountId }
-    val returned = kind == "debt_collection"
     val openAccounts = accounts.filter { it.archivedAt == null || it.id == accountId }
     val cashAccounts = openAccounts.filter { it.kind == "cash" }
-    val choices = if (returned) openAccounts.filter { (it.kind == "cash") == (inCash == true) } else openAccounts
-    val newCash = returned && inCash == true && cashAccounts.isEmpty()
-    val pickAccount = !returned || inCash == false || cashAccounts.size > 1
-    val startsLater = chosenAccount != null && chosenAccount.openedOn > date
+    val choices = if (repayment) openAccounts.filter { (it.kind == "cash") == (inCash == true) } else openAccounts
+    val noCashAccount = usesAccount && repayment && inCash == true && cashAccounts.isEmpty()
+    val newCash = noCashAccount && kind == "debt_collection"
+    val pickAccount = usesAccount && (!repayment || inCash == false || cashAccounts.size > 1)
+    val startsLater = usesAccount && chosenAccount != null && chosenAccount.openedOn > date
+    val openedOn = debt?.openedOn ?: card?.openedOn ?: "9999-12-31"
     val valid =
         amountMinor != null &&
             parsedDate != null &&
             !parsedDate.isAfter(LocalDate.now()) &&
-            parsedDate.toString() >= (debt?.openedOn ?: card?.openedOn ?: "9999-12-31") &&
-            (!accountNeeded || newCash || (chosenAccount != null && !startsLater)) &&
-            (!returned || inCash != null) &&
+            // A repayment that moves no balance may be older than the record of the debt.
+            (parsedDate.toString() >= openedOn || (repayment && !usesAccount)) &&
+            (!usesAccount || newCash || (chosenAccount != null && !startsLater)) &&
+            (!repayment || inCash != null) &&
             (!categoryNeeded || categories.any { it.id == categoryId && it.kind == categoryKind }) &&
             note.length <= 500
     EditSheet(
         title = if (existing == null) "New ${debt?.name ?: card?.name} entry" else "Edit entry",
         saveEnabled = valid,
         onDismiss = onDismiss,
+        onDelete = onDelete,
         onSave = {
             onSave(
                 Operation(
@@ -98,10 +108,22 @@ fun DebtCardEntryEditor(
                     ownerId = ownerId,
                     kind = kind,
                     amountMinor = requireNotNull(amountMinor),
-                    fromAccountId = if (fromAccount) accountId else null,
-                    toAccountId = if (toAccount) accountId else null,
+                    fromAccountId = if (fromAccount && usesAccount) accountId else null,
+                    toAccountId =
+                        when {
+                            !toAccount || !usesAccount -> null
+                            newCash -> NEW_CASH_ACCOUNT
+                            else -> accountId
+                        },
                     categoryId = if (categoryNeeded) categoryId else null,
-                    paymentMethod = null,
+                    paymentMethod =
+                        if (!repayment) {
+                            null
+                        } else if (inCash == true) {
+                            "cash"
+                        } else {
+                            "bank_transfer"
+                        },
                     note = note.trim(),
                     entryDate = date,
                     createdAt = existing?.createdAt ?: Instant.now().toString(),
@@ -113,9 +135,9 @@ fun DebtCardEntryEditor(
         },
     ) {
         SheetField(amount, { amount = it }, "Amount (₹)", KeyboardType.Decimal)
-        if (returned) {
+        if (repayment) {
             SegmentedControl(
-                listOf("Cash", "Bank"),
+                listOf("Cash by hand", "Bank"),
                 inCash?.let { if (it) 0 else 1 },
                 onSelect = { index ->
                     inCash = index == 0
@@ -130,7 +152,14 @@ fun DebtCardEntryEditor(
                 categoryId = null
                 inCash = null
             }
-            if (accountNeeded && pickAccount) {
+            if (repayment) {
+                CellDivider()
+                ToggleRow("Change my balance", changesBalance) {
+                    changesBalance = it
+                    accountId = if (it && inCash == true) cashAccounts.singleOrNull()?.id else null
+                }
+            }
+            if (pickAccount) {
                 val options = choices.map { it.id to it.name }
                 CellDivider()
                 ChoiceField(if (fromAccount) "From account" else "To account", accountId, options) { accountId = it }
@@ -146,11 +175,12 @@ fun DebtCardEntryEditor(
             CellDivider()
             DateField("Date", date, { date = it })
         }
-        SheetField(note, { note = it }, "Note", singleLine = false)
+        SheetField(note, { note = it }, if (repayment) "Who handed it over, or a note" else "Note", singleLine = false)
         if (kind == "debt_writeoff") {
             SectionFooter("Counts as a loss on this date. No account balance changes. Delete the entry to undo.")
         }
         if (newCash) SectionFooter("A Cash account is made to hold this money.")
+        if (noCashAccount && !newCash) SectionFooter("You have no Cash account. Turn off Change my balance, or choose Bank.")
         if (startsLater) {
             SectionFooter("${chosenAccount?.name} starts on ${readableDate(chosenAccount?.openedOn.orEmpty())}. Choose that date or later.")
         }

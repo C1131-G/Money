@@ -31,6 +31,7 @@ fun BudgetsScreen(
 ) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var editing by remember { mutableStateOf<Category?>(null) }
+    var creating by remember { mutableStateOf(false) }
     val current = budgets.filter { it.month == month && (!it.deleted || it.conflict) }
     val planned = current.sumOf { it.limitMinor }
     val spent = current.sumOf { budgetSpent(it, operations) }
@@ -40,7 +41,13 @@ fun BudgetsScreen(
                 !it.deleted &&
                 (it.archivedAt == null || current.any { budget -> budget.categoryId == it.id })
         }
-    Page("Budgets", "Monthly limits by category.", onBack = onBack) {
+    Page(
+        "Budgets",
+        "Monthly limits by category.",
+        onBack = onBack,
+        onAdd = { creating = true },
+        addDescription = "New budget",
+    ) {
         item { MonthStepper(YearMonth.parse(month)) { month = it.toString() } }
         item {
             SectionHeader("This month")
@@ -56,7 +63,7 @@ fun BudgetsScreen(
         item {
             SectionHeader("Categories")
             InsetGroup {
-                if (listed.isEmpty()) NoteRow("Add an expense category first.")
+                if (listed.isEmpty()) NoteRow("Tap + to budget something, such as food or movies.")
                 listed.forEachIndexed { index, category ->
                     val budget = current.firstOrNull { it.categoryId == category.id }
                     val used = budget?.let { budgetSpent(it, operations) } ?: 0L
@@ -80,6 +87,19 @@ fun BudgetsScreen(
                 }
             }
         }
+    }
+    if (creating) {
+        NewBudgetEditor(
+            onDismiss = { creating = false },
+            onSave = { name, limit ->
+                submit {
+                    val same = listed.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    val categoryId = same?.id ?: repository.addCategory(ownerId, name, "expense")
+                    repository.setBudget(ownerId, categoryId, month, limit)
+                }
+                creating = false
+            },
+        )
     }
     editing?.let { category ->
         val existing = current.firstOrNull { it.categoryId == category.id }
@@ -120,5 +140,25 @@ private fun BudgetEditor(
         onSave = { onSave(requireNotNull(limit)) },
     ) {
         SheetField(amount, { amount = it }, "Monthly limit (₹)", KeyboardType.Decimal)
+    }
+}
+
+@Composable
+private fun NewBudgetEditor(
+    onDismiss: () -> Unit,
+    onSave: (String, Long) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    val limit = parseSignedAmountMinor(amount)
+    EditSheet(
+        title = "New budget",
+        saveEnabled = name.trim().length in 1..60 && limit != null && limit >= 0,
+        onDismiss = onDismiss,
+        onSave = { onSave(name.trim(), requireNotNull(limit)) },
+    ) {
+        SheetField(name, { name = it }, "What it is for, e.g. Chicken or OTT")
+        SheetField(amount, { amount = it }, "Monthly limit (₹)", KeyboardType.Decimal)
+        SectionFooter("This also becomes an expense category. Choose it when you add that spending.")
     }
 }

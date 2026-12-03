@@ -8,6 +8,7 @@ private val expenseKinds = setOf("expense", "refund", "card_purchase", "card_ref
 private val incomeKinds = setOf("income", "debt_interest_received")
 private val lentDebtKinds = setOf("lend", "debt_collection", "debt_interest_received", "debt_writeoff")
 private val debtKinds = lentDebtKinds + setOf("borrow", "debt_payment", "debt_interest_charge")
+private val repaymentKinds = setOf("debt_payment", "debt_collection")
 private val cardKinds = setOf("card_purchase", "card_refund", "card_payment", "card_interest")
 
 suspend fun validateOperation(
@@ -18,9 +19,12 @@ suspend fun validateOperation(
     require(operation.amountMinor > 0 && operation.note.length <= 500)
     val date = LocalDate.parse(operation.entryDate)
     require(!date.isAfter(LocalDate.now()))
+    // A repayment may be only recorded, such as cash someone else handed over. It then moves no
+    // account and may be older than the record of the debt.
+    val onlyRecorded = operation.kind in repaymentKinds && operation.fromAccountId == null && operation.toAccountId == null
     // Investments may name an account or not, but only on their own side.
-    require(operation.kind in investKinds || (operation.fromAccountId != null) == (operation.kind in accountOut))
-    require(operation.kind in withdrawKinds || (operation.toAccountId != null) == (operation.kind in accountIn))
+    require(onlyRecorded || operation.kind in investKinds || (operation.fromAccountId != null) == (operation.kind in accountOut))
+    require(onlyRecorded || operation.kind in withdrawKinds || (operation.toAccountId != null) == (operation.kind in accountIn))
     require(operation.fromAccountId == null || operation.fromAccountId != operation.toAccountId)
     require((operation.categoryId != null) == (operation.kind in expenseKinds + incomeKinds))
     require((operation.debtId != null) == (operation.kind in debtKinds))
@@ -36,7 +40,7 @@ suspend fun validateOperation(
     operation.debtId?.let { id ->
         val debt = requireNotNull(dao.debt(id, operation.ownerId))
         require(!debt.deleted)
-        require(debt.openedOn <= operation.entryDate)
+        require(onlyRecorded || debt.openedOn <= operation.entryDate)
         require(
             if (operation.kind in lentDebtKinds) debt.kind == "lent" else debt.kind in setOf("borrowed", "loan"),
         )

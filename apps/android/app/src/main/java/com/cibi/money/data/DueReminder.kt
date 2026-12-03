@@ -19,7 +19,7 @@ fun dueReminders(
     if (advanceDays < 0) return emptyList()
     val due = mutableListOf<DueReminder>()
     val currentOperations = operations.filter { it.entryDate <= today.toString() }
-    debts.filter { !it.deleted && it.dueOn != null }.forEach { debt ->
+    debts.filter { !it.deleted && !it.defaulted && it.dueOn != null }.forEach { debt ->
         val date = LocalDate.parse(requireNotNull(debt.dueOn))
         val days = ChronoUnit.DAYS.between(today, date).toInt()
         if (days in setOf(0, advanceDays) && outstanding(debt, currentOperations) > 0) {

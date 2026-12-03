@@ -20,6 +20,8 @@ data class Debt(
     val conflict: Boolean = false,
     val deletedAt: String? = null,
     val note: String = "",
+    // Money lent that is not expected back. It stays owed, only marked.
+    val defaulted: Boolean = false,
 )
 
 @Entity(tableName = "cards")
@@ -50,6 +52,7 @@ data class RemoteDebt(
     @SerialName("deleted_at") val deletedAt: String? = null,
     val revision: Int,
     val note: String = "",
+    val defaulted: Boolean = false,
 )
 
 @Serializable
@@ -66,7 +69,20 @@ data class RemoteCard(
 )
 
 fun RemoteDebt.local() =
-    Debt(id, ownerId, kind, name, openingMinor, openedOn, dueOn, deletedAt != null, revision, deletedAt = deletedAt, note = note)
+    Debt(
+        id,
+        ownerId,
+        kind,
+        name,
+        openingMinor,
+        openedOn,
+        dueOn,
+        deletedAt != null,
+        revision,
+        deletedAt = deletedAt,
+        note = note,
+        defaulted = defaulted,
+    )
 
 fun RemoteCard.local() =
     Card(id, ownerId, name, openingOwedMinor, openedOn, statementDay, dueDay, deletedAt != null, revision, deletedAt = deletedAt)

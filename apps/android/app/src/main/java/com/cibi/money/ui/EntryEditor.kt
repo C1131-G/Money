@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import com.cibi.money.data.Account
 import com.cibi.money.data.Category
+import com.cibi.money.data.Debt
+import com.cibi.money.data.NewPerson
 import com.cibi.money.data.Operation
 import com.cibi.money.data.investmentKind
 import com.cibi.money.data.investmentTypes
@@ -19,14 +21,17 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
+private const val NEW_PERSON = "new-person"
+
 @Composable
 fun EntryEditor(
     ownerId: String,
     accounts: List<Account>,
     categories: List<Category>,
+    debts: List<Debt>,
     existing: Operation?,
     onDismiss: () -> Unit,
-    onSave: (Operation) -> Unit,
+    onSave: (Operation, NewPerson?) -> Unit,
 ) {
     var kind by remember(existing?.id) { mutableStateOf(existing?.kind ?: "expense") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.let { BigDecimal.valueOf(it.amountMinor, 2).toPlainString() } ?: "") }
@@ -37,11 +42,19 @@ fun EntryEditor(
     var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
     var investmentType by remember(existing?.id) { mutableStateOf("equity") }
+    var personId by remember(existing?.id) { mutableStateOf<String?>(null) }
+    var personName by remember(existing?.id) { mutableStateOf("") }
+    var defaulted by remember(existing?.id) { mutableStateOf(false) }
     val investing = kind == "investment"
-    val needsFrom = kind == "expense" || kind == "transfer"
+    val lending = kind == "lend" || kind == "borrow"
+    val needsFrom = kind == "expense" || kind == "transfer" || kind == "lend"
     val usesFrom = needsFrom || investing
-    val needsTo = kind == "income" || kind == "refund" || kind == "transfer"
-    val needsCategory = kind != "transfer" && !investing
+    val needsTo = kind == "income" || kind == "refund" || kind == "transfer" || kind == "borrow"
+    val needsCategory = kind != "transfer" && !investing && !lending
+    val people =
+        debts.filter { !it.deleted && if (kind == "lend") it.kind == "lent" else it.kind != "lent" }
+    val someoneNew = lending && personId == NEW_PERSON
+    val person = people.firstOrNull { it.id == personId }
     val categoryKind = if (kind == "income") "income" else "expense"
     val amountMinor = parseAmountMinor(amount)
     val parsedDate = runCatching { LocalDate.parse(date) }.getOrNull()
@@ -76,6 +89,7 @@ fun EntryEditor(
             (!needsCategory || categoryOptions.any { it.first == categoryId }) &&
             (kind != "transfer" || fromId != toId) &&
             selectedAccounts.all { parsedDate.toString() >= it.openedOn } &&
+            (!lending || (someoneNew && personName.trim().length in 1..80) || (person != null && person.openedOn <= date)) &&
             note.length <= 500
 
     EditSheet(
@@ -92,12 +106,14 @@ fun EntryEditor(
                     fromAccountId = if (usesFrom) fromId.takeIf { it != "none" } else null,
                     toAccountId = if (needsTo) toId else null,
                     categoryId = if (needsCategory) categoryId else null,
-                    paymentMethod = if (kind == "transfer" || investing) null else method,
+                    paymentMethod = if (kind == "transfer" || investing || lending) null else method,
                     note = note.trim(),
                     entryDate = date,
                     createdAt = existing?.createdAt ?: Instant.now().toString(),
                     revision = existing?.revision ?: 1,
+                    debtId = if (!lending) null else person?.id ?: UUID.randomUUID().toString(),
                 ),
+                if (someoneNew) NewPerson(personName, defaulted) else null,
             )
             onDismiss()
         },
@@ -110,6 +126,8 @@ fun EntryEditor(
                 listOfNotNull(
                     "expense" to "Expense",
                     "income" to "Income",
+                    ("lend" to "Lend").takeIf { existing == null },
+                    ("borrow" to "Borrow").takeIf { existing == null },
                     ("investment" to "Investment").takeIf { existing == null },
                     "refund" to "Refund",
                     "transfer" to "Transfer",
@@ -117,7 +135,20 @@ fun EntryEditor(
             ) {
                 kind = it
                 categoryId = null
+                personId = null
                 if (fromId == "none") fromId = null
+            }
+            if (lending) {
+                CellDivider()
+                ChoiceField(
+                    if (kind == "lend") "Lend to" else "Borrow from",
+                    personId,
+                    people.map { it.id to it.name } + (NEW_PERSON to "New person"),
+                ) { personId = it }
+                if (someoneNew && kind == "lend") {
+                    CellDivider()
+                    ToggleRow("Default, not coming back", defaulted) { defaulted = it }
+                }
             }
             if (investing) {
                 CellDivider()
@@ -137,7 +168,7 @@ fun EntryEditor(
                 CellDivider()
                 ChoiceField("Category", categoryId, categoryOptions) { categoryId = it }
             }
-            if (kind != "transfer" && !investing) {
+            if (kind != "transfer" && !investing && !lending) {
                 CellDivider()
                 ChoiceField(
                     "Payment method",
@@ -156,6 +187,7 @@ fun EntryEditor(
             CellDivider()
             DateField("Date", date, { date = it })
         }
+        if (someoneNew) SheetField(personName, { personName = it }, "Person's name")
         SheetField(note, { note = it }, if (investing) "Name, e.g. a company, fund or bond" else "Note", singleLine = false)
         if (parsedDate == null || parsedDate.isAfter(LocalDate.now())) {
             SectionFooter("Choose a date up to today.", color = Apple.colors.red)

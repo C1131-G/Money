@@ -18,6 +18,14 @@ import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+/** Stands for a Cash account to be made when the entry is saved. */
+const val NEW_CASH_ACCOUNT = "new-cash"
+
+data class NewPerson(
+    val name: String,
+    val defaulted: Boolean,
+)
+
 class MoneyRepository(
     private val context: Context,
     internal val database: MoneyDatabase,
@@ -166,7 +174,7 @@ class MoneyRepository(
         ownerId: String,
         name: String,
         kind: String,
-    ) {
+    ): String {
         require(kind in setOf("income", "expense"))
         require(name.trim().length in 1..60)
         val category = Category(UUID.randomUUID().toString(), ownerId, name.trim(), kind, pending = true)
@@ -175,6 +183,7 @@ class MoneyRepository(
             dao.enqueue(command(ownerId, "category", category.id, 0, category.payload()))
         }
         scheduleSync()
+        return category.id
     }
 
     suspend fun updateCategory(
@@ -198,13 +207,38 @@ class MoneyRepository(
         scheduleSync()
     }
 
-    suspend fun saveOperation(operation: Operation) {
-        if (operation.kind != "debt_collection" || operation.toAccountId != null) return persistOperation(operation, false)
-        // Money returned in cash before there is a Cash account: make one, early enough for this entry.
+    /** [newPerson] first adds the person being lent to or borrowed from, as the entry's debt. */
+    suspend fun saveOperation(
+        operation: Operation,
+        newPerson: NewPerson? = null,
+    ) {
+        if (newPerson == null && operation.toAccountId != NEW_CASH_ACCOUNT) return persistOperation(operation, false)
         database.withTransaction {
-            val debt = requireNotNull(dao.debt(requireNotNull(operation.debtId), operation.ownerId))
-            val cashId = addAccount(operation.ownerId, "Cash", "cash", 0, debt.openedOn)
-            persistOperation(operation.copy(toAccountId = cashId), false)
+            val debtId = requireNotNull(operation.debtId)
+            if (newPerson != null) {
+                val debt =
+                    Debt(
+                        debtId,
+                        operation.ownerId,
+                        if (operation.kind == "lend") "lent" else "borrowed",
+                        newPerson.name.trim(),
+                        0,
+                        operation.entryDate,
+                        null,
+                        pending = true,
+                        defaulted = newPerson.defaulted && operation.kind == "lend",
+                    )
+                require(debt.name.length in 1..80)
+                dao.save(debt)
+                dao.enqueue(command(operation.ownerId, "debt", debt.id, 0, debt.payload()))
+            }
+            var saved = operation
+            if (operation.toAccountId == NEW_CASH_ACCOUNT) {
+                // Opened with the debt, so it is early enough for this entry.
+                val debt = requireNotNull(dao.debt(debtId, operation.ownerId))
+                saved = operation.copy(toAccountId = addAccount(operation.ownerId, "Cash", "cash", 0, debt.openedOn))
+            }
+            persistOperation(saved, false)
         }
     }
 

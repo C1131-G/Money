@@ -63,6 +63,7 @@ fun parseExport(
                     it.optionalDate("due_on"),
                     it.flag("deleted"),
                     note = it.optional("note").orEmpty(),
+                    defaulted = it.flag("defaulted"),
                 )
             },
         cards =

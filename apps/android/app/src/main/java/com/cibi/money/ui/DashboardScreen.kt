@@ -136,7 +136,7 @@ fun DashboardScreen(
                 val total = byCategory.sumOf { it.second }
                 byCategory.forEach { (categoryId, amount) ->
                     val key = categoryId ?: "writeoff"
-                    val name = categories.firstOrNull { it.id == categoryId }?.name ?: "Not coming back"
+                    val name = categories.firstOrNull { it.id == categoryId }?.name ?: "Written off"
                     BarRow(
                         name,
                         amount,
