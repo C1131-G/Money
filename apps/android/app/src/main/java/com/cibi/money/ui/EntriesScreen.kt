@@ -25,6 +25,8 @@ import com.cibi.money.data.LegacyEntry
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
 import com.cibi.money.data.formatAmountMinor
+import com.cibi.money.data.investmentKinds
+import com.cibi.money.data.investmentTitle
 
 @Composable
 fun EntriesScreen(
@@ -168,7 +170,13 @@ fun EntriesScreen(
         }
     }
     val phaseTwoEntry = editing?.takeIf { it.debtId != null || it.cardId != null }
-    if (adding || (editing != null && phaseTwoEntry == null)) {
+    val investment = editing?.takeIf { it.kind in investmentKinds }
+    investment?.let { entry ->
+        InvestmentEditor(ownerId, accounts, operations, entry, onDismiss = { editing = null }, onSave = {
+            submit { repository.saveOperation(it) }
+        })
+    }
+    if (adding || (editing != null && phaseTwoEntry == null && investment == null)) {
         EntryEditor(ownerId, accounts, categories, editing, onDismiss = {
             adding = false
             editing = null
@@ -195,7 +203,11 @@ fun EntriesScreen(
 
 /** The name shown for an entry type. */
 fun entryTitle(kind: String) =
-    if (kind == "debt_writeoff") "Not coming back" else kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    when (kind) {
+        "debt_writeoff" -> "Not coming back"
+        in investmentKinds -> investmentTitle(kind)
+        else -> kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
 
 private val entryKinds =
     listOf(
@@ -217,4 +229,4 @@ private val entryKinds =
         "card_refund" to "Card refund",
         "card_payment" to "Card payment",
         "card_interest" to "Card interest",
-    )
+    ) + investmentKinds.map { it to investmentTitle(it) }

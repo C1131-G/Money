@@ -41,6 +41,7 @@ import com.cibi.money.data.Operation
 import com.cibi.money.data.balance
 import com.cibi.money.data.cardOwed
 import com.cibi.money.data.formatAmountMinor
+import com.cibi.money.data.invested
 import com.cibi.money.data.outstanding
 import com.cibi.money.data.totalIncome
 import com.cibi.money.data.totalSpent
@@ -50,7 +51,7 @@ import kotlinx.coroutines.launch
 /** Pages reached from the Money tab, in the groups they are listed under. */
 private val moneySections =
     listOf(
-        "Where it is" to listOf("Accounts", "Credit cards", "Debts and lending"),
+        "Where it is" to listOf("Accounts", "Investments", "Credit cards", "Debts and lending"),
         "Plan ahead" to listOf("Budgets", "Savings goals", "Recurring bills"),
         "Records" to listOf("Reports", "Import statement", "Categories"),
     )
@@ -103,6 +104,9 @@ fun PhaseOneHome(
                             OverviewScreen(accounts, debts, cards, operations, legacy, onAdd = { tab = 1 }, onAccounts = {
                                 tab = 2
                                 section = "Accounts"
+                            }, onInvestments = {
+                                tab = 2
+                                section = "Investments"
                             })
                         1 -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
                         2 ->
@@ -111,6 +115,7 @@ fun PhaseOneHome(
                                 "Credit cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit, back)
                                 "Debts and lending" ->
                                     DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit, back)
+                                "Investments" -> InvestmentsScreen(ownerId, accounts, operations, repository, submit, back)
                                 "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit, back)
                                 "Savings goals" ->
                                     SavingsScreen(
@@ -203,6 +208,7 @@ private fun OverviewScreen(
     legacy: List<LegacyEntry>,
     onAdd: () -> Unit,
     onAccounts: () -> Unit,
+    onInvestments: () -> Unit,
 ) {
     val youOwe =
         debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } +
@@ -230,6 +236,8 @@ private fun OverviewScreen(
                 ValueRow("You owe", formatAmountMinor(youOwe))
                 CellDivider()
                 ValueRow("Owed to you", formatAmountMinor(owedToYou))
+                CellDivider()
+                ValueRow("Invested", formatAmountMinor(invested(operations)), chevron = true, onClick = onInvestments)
             }
         }
         item {

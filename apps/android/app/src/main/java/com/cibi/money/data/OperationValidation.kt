@@ -14,12 +14,13 @@ suspend fun validateOperation(
     operation: Operation,
     dao: MoneyDao,
 ) {
-    require(operation.kind in accountIn + accountOut + expenseKinds + cardKinds + debtKinds)
+    require(operation.kind in accountIn + accountOut + expenseKinds + cardKinds + debtKinds + investmentKinds)
     require(operation.amountMinor > 0 && operation.note.length <= 500)
     val date = LocalDate.parse(operation.entryDate)
     require(!date.isAfter(LocalDate.now()))
-    require((operation.fromAccountId != null) == (operation.kind in accountOut))
-    require((operation.toAccountId != null) == (operation.kind in accountIn))
+    // Investments may name an account or not, but only on their own side.
+    require(operation.kind in investKinds || (operation.fromAccountId != null) == (operation.kind in accountOut))
+    require(operation.kind in withdrawKinds || (operation.toAccountId != null) == (operation.kind in accountIn))
     require(operation.fromAccountId == null || operation.fromAccountId != operation.toAccountId)
     require((operation.categoryId != null) == (operation.kind in expenseKinds + incomeKinds))
     require((operation.debtId != null) == (operation.kind in debtKinds))
