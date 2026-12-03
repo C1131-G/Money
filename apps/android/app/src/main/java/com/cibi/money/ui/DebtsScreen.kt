@@ -2,8 +2,6 @@
 
 package com.cibi.money.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.items
@@ -63,10 +61,7 @@ fun DebtsScreen(
         creating = true
     }, addDescription = "Add debt") {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoicePill("Borrowed", !lending, onClick = { lending = false })
-                ChoicePill("Lent", lending, onClick = { lending = true })
-            }
+            SegmentedControl(listOf("Borrowed", "Lent"), if (lending) 1 else 0, { lending = it == 1 })
             Spacer(Modifier.height(12.dp))
             InsetGroup {
                 if (lending) {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,7 +42,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -355,7 +353,7 @@ fun PrimaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 52.dp).scale(pressScale(interaction)),
-        shape = CircleShape,
+        shape = Apple.controlShape,
         interactionSource = interaction,
         colors =
             ButtonDefaults.buttonColors(
@@ -382,7 +380,7 @@ fun TintedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 44.dp).scale(pressScale(interaction)),
-        shape = CircleShape,
+        shape = Apple.controlShape,
         interactionSource = interaction,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         colors =
@@ -486,6 +484,9 @@ fun CompletionCircle(
     }
 }
 
+// Sits 3 dp inside the control's corners.
+private val thumbShape = RoundedCornerShape(11.dp)
+
 /**
  * iOS segmented control: a recessed track with a raised thumb that slides to the selection.
  * Each segment keeps a 48 dp tap height.
@@ -503,7 +504,7 @@ fun SegmentedControl(
             modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .clip(CircleShape)
+                .clip(Apple.controlShape)
                 .background(Apple.colors.fill)
                 .padding(3.dp),
     ) {
@@ -516,8 +517,8 @@ fun SegmentedControl(
                         .offset(x = offset)
                         .width(segmentWidth)
                         .fillMaxHeight()
-                        .shadow(2.dp, CircleShape)
-                        .clip(CircleShape)
+                        .shadow(2.dp, thumbShape)
+                        .clip(thumbShape)
                         .background(if (isSystemInDarkTheme()) Color(0xFF636366) else Color.White),
             )
         }
@@ -543,45 +544,6 @@ fun SegmentedControl(
                     )
                 }
             }
-        }
-    }
-}
-
-/** Capsule toggle for multi-choice sets that may wrap (weekdays, repeat rules, filters). */
-@Composable
-fun ChoicePill(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val background by animateColorAsState(if (selected) primary else Apple.colors.fill, Apple.settle(), label = "pill")
-    val foreground by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        Apple.settle(),
-        label = "pillText",
-    )
-    val interaction = remember { MutableInteractionSource() }
-    val haptics = LocalHapticFeedback.current
-    Surface(
-        selected = selected,
-        onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            onClick()
-        },
-        modifier = modifier.heightIn(min = 48.dp).scale(pressScale(interaction)),
-        shape = CircleShape,
-        color = background,
-        contentColor = foreground,
-        interactionSource = interaction,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         }
     }
 }

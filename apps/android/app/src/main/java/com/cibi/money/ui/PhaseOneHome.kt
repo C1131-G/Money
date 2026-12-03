@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.MoneyRepository
+import com.cibi.money.data.balance
+import com.cibi.money.data.formatAmountMinor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -80,7 +82,11 @@ fun PhaseOneHome(
     }
     Scaffold { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            CompositionLocalProvider(LocalBottomBarInset provides 84.dp, LocalPageMessage provides message) {
+            CompositionLocalProvider(
+                LocalBottomBarInset provides 84.dp,
+                LocalPageMessage provides message,
+                LocalAccountBalances provides accounts.associate { it.id to formatAmountMinor(balance(it, operations)) },
+            ) {
                 stateHolder.SaveableStateProvider("$tab:${if (tab == 2) section else null}") {
                     when (tab) {
                         0 ->

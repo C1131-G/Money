@@ -9,13 +9,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cibi.money.BuildConfig
@@ -265,17 +259,8 @@ private fun ReminderSection(
         Reveal(days >= 0) {
             Column {
                 CellDivider()
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    reminderChoices.forEach { (value, title) ->
-                        ChoicePill(text = title, selected = days == value, onClick = { update(value) })
-                    }
+                ChoiceField("Remind me", days.toString(), reminderChoices.map { it.first.toString() to it.second }) {
+                    update(it.toInt())
                 }
                 if (!allowed && Build.VERSION.SDK_INT >= 33) {
                     CellDivider()
