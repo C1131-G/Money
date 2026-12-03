@@ -21,12 +21,23 @@ class DebtCardRepository(
         name: String,
         openingMinor: Long,
         dueOn: String?,
+        note: String,
     ) {
         require(kind in setOf("borrowed", "lent", "loan"))
-        require(name.trim().length in 1..80 && openingMinor >= 0)
+        require(name.trim().length in 1..80 && openingMinor >= 0 && note.length <= 1000)
         dueOn?.let(LocalDate::parse)
         val debt =
-            Debt(UUID.randomUUID().toString(), ownerId, kind, name.trim(), openingMinor, LocalDate.now().toString(), dueOn, pending = true)
+            Debt(
+                UUID.randomUUID().toString(),
+                ownerId,
+                kind,
+                name.trim(),
+                openingMinor,
+                LocalDate.now().toString(),
+                dueOn,
+                pending = true,
+                note = note.trim(),
+            )
         database.withTransaction {
             dao.save(debt)
             dao.enqueue(MoneyRepository.command(ownerId, "debt", debt.id, 0, debt.payload()))
@@ -39,11 +50,13 @@ class DebtCardRepository(
         name: String,
         openingMinor: Long,
         dueOn: String?,
+        note: String,
     ) {
-        require(name.trim().length in 1..80 && openingMinor >= 0)
+        require(name.trim().length in 1..80 && openingMinor >= 0 && note.length <= 1000)
         dueOn?.let(LocalDate::parse)
         val changed =
             debt.copy(
+                note = note.trim(),
                 name = name.trim(),
                 openingMinor = openingMinor,
                 dueOn = dueOn,

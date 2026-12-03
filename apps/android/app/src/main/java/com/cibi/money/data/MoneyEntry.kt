@@ -36,9 +36,22 @@ fun parseAmountMinor(text: String): Long? =
 fun parseSignedAmountMinor(text: String): Long? =
     runCatching { BigDecimal(text.trim()).setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact() }.getOrNull()
 
-fun formatAmountMinor(amountMinor: Long): String =
-    if (amountMinor < 0) {
-        "−₹" + BigDecimal.valueOf(amountMinor, 2).abs().toPlainString()
-    } else {
-        "₹" + BigDecimal.valueOf(amountMinor, 2).toPlainString()
-    }
+/** Rupees grouped the Indian way (₹2,50,000), with paise only when there are some. */
+fun formatAmountMinor(amountMinor: Long): String {
+    val (rupees, paise) =
+        BigDecimal
+            .valueOf(amountMinor, 2)
+            .abs()
+            .toPlainString()
+            .split(".")
+    // The last three digits form one group and the rest go in twos.
+    val higher =
+        rupees
+            .dropLast(3)
+            .reversed()
+            .chunked(2)
+            .joinToString(",")
+            .reversed()
+    val grouped = if (higher.isEmpty()) rupees else "$higher,${rupees.takeLast(3)}"
+    return (if (amountMinor < 0) "−₹" else "₹") + grouped + if (paise == "00") "" else ".$paise"
+}

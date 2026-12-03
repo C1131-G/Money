@@ -59,6 +59,10 @@ fun DebtCardEntryEditor(
     var categoryId by remember(existing?.id) { mutableStateOf(existing?.categoryId) }
     var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
+    // Money returned to you is marked as cash or bank.
+    var inCash by remember(existing?.id) {
+        mutableStateOf(accounts.firstOrNull { it.id == existing?.toAccountId }?.let { it.kind == "cash" })
+    }
     val fromAccount = kind in setOf("lend", "debt_payment", "card_payment")
     val toAccount = kind in setOf("borrow", "debt_collection", "debt_interest_received")
     val accountNeeded = fromAccount || toAccount
@@ -67,12 +71,20 @@ fun DebtCardEntryEditor(
     val parsedDate = runCatching { LocalDate.parse(date) }.getOrNull()
     val amountMinor = parseAmountMinor(amount)
     val chosenAccount = accounts.firstOrNull { it.id == accountId }
+    val returned = kind == "debt_collection"
+    val openAccounts = accounts.filter { it.archivedAt == null || it.id == accountId }
+    val cashAccounts = openAccounts.filter { it.kind == "cash" }
+    val choices = if (returned) openAccounts.filter { (it.kind == "cash") == (inCash == true) } else openAccounts
+    val newCash = returned && inCash == true && cashAccounts.isEmpty()
+    val pickAccount = !returned || inCash == false || cashAccounts.size > 1
+    val startsLater = chosenAccount != null && chosenAccount.openedOn > date
     val valid =
         amountMinor != null &&
             parsedDate != null &&
             !parsedDate.isAfter(LocalDate.now()) &&
             parsedDate.toString() >= (debt?.openedOn ?: card?.openedOn ?: "9999-12-31") &&
-            (!accountNeeded || (chosenAccount != null && chosenAccount.openedOn <= date)) &&
+            (!accountNeeded || newCash || (chosenAccount != null && !startsLater)) &&
+            (!returned || inCash != null) &&
             (!categoryNeeded || categories.any { it.id == categoryId && it.kind == categoryKind }) &&
             note.length <= 500
     EditSheet(
@@ -101,14 +113,25 @@ fun DebtCardEntryEditor(
         },
     ) {
         SheetField(amount, { amount = it }, "Amount (₹)", KeyboardType.Decimal)
+        if (returned) {
+            SegmentedControl(
+                listOf("Cash", "Bank"),
+                inCash?.let { if (it) 0 else 1 },
+                onSelect = { index ->
+                    inCash = index == 0
+                    accountId = if (index == 0) cashAccounts.singleOrNull()?.id else null
+                },
+            )
+        }
         InsetGroup {
             ChoiceField("Type", kind, kinds) {
                 kind = it
                 accountId = null
                 categoryId = null
+                inCash = null
             }
-            if (accountNeeded) {
-                val options = accounts.filter { it.archivedAt == null || it.id == accountId }.map { it.id to it.name }
+            if (accountNeeded && pickAccount) {
+                val options = choices.map { it.id to it.name }
                 CellDivider()
                 ChoiceField(if (fromAccount) "From account" else "To account", accountId, options) { accountId = it }
             }
@@ -126,6 +149,10 @@ fun DebtCardEntryEditor(
         SheetField(note, { note = it }, "Note", singleLine = false)
         if (kind == "debt_writeoff") {
             SectionFooter("Counts as a loss on this date. No account balance changes. Delete the entry to undo.")
+        }
+        if (newCash) SectionFooter("A Cash account is made to hold this money.")
+        if (startsLater) {
+            SectionFooter("${chosenAccount?.name} starts on ${readableDate(chosenAccount?.openedOn.orEmpty())}. Choose that date or later.")
         }
         if (parsedDate == null || parsedDate.isAfter(LocalDate.now())) {
             SectionFooter("Choose a date up to today.", color = Apple.colors.red)

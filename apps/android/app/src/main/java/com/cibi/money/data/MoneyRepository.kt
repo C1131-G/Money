@@ -111,7 +111,8 @@ class MoneyRepository(
         name: String,
         kind: String,
         openingBalanceMinor: Long,
-    ) {
+        openedOn: String = LocalDate.now().toString(),
+    ): String {
         require(kind in setOf("bank", "cash", "wallet"))
         require(name.trim().length in 1..80)
         val account =
@@ -121,7 +122,7 @@ class MoneyRepository(
                 name.trim(),
                 kind,
                 openingBalanceMinor,
-                LocalDate.now().toString(),
+                openedOn,
                 pending = true,
             )
         database.withTransaction {
@@ -129,6 +130,7 @@ class MoneyRepository(
             dao.enqueue(command(ownerId, "account", account.id, 0, account.payload()))
         }
         scheduleSync()
+        return account.id
     }
 
     suspend fun updateAccount(
@@ -196,7 +198,15 @@ class MoneyRepository(
         scheduleSync()
     }
 
-    suspend fun saveOperation(operation: Operation) = persistOperation(operation, false)
+    suspend fun saveOperation(operation: Operation) {
+        if (operation.kind != "debt_collection" || operation.toAccountId != null) return persistOperation(operation, false)
+        // Money returned in cash before there is a Cash account: make one, early enough for this entry.
+        database.withTransaction {
+            val debt = requireNotNull(dao.debt(requireNotNull(operation.debtId), operation.ownerId))
+            val cashId = addAccount(operation.ownerId, "Cash", "cash", 0, debt.openedOn)
+            persistOperation(operation.copy(toAccountId = cashId), false)
+        }
+    }
 
     suspend fun importOperations(rows: List<Pair<Operation, Boolean>>) {
         require(rows.isNotEmpty())

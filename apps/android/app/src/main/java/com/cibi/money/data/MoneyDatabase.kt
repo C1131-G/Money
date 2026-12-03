@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Operation::class, LegacyEntry::class, OutboxCommand::class, Receipt::class,
         RecurringTemplate::class, RecurringDecision::class, SavingsGoal::class, SavingsEvent::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class MoneyDatabase : RoomDatabase() {
@@ -60,6 +60,13 @@ abstract class MoneyDatabase : RoomDatabase() {
                     listOf("accounts", "categories", "budgets", "recurring_templates", "savings_goals").forEach { table ->
                         db.execSQL("ALTER TABLE `$table` ADD COLUMN `deleted` INTEGER NOT NULL DEFAULT 0")
                     }
+                }
+            }
+
+        val MIGRATION_6_7 =
+            object : Migration(6, 7) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE `debts` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''")
                 }
             }
 

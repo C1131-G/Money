@@ -39,11 +39,30 @@ fun DebtsScreen(
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Debt?>(null) }
     var recording by remember { mutableStateOf<Debt?>(null) }
-    var writingOff by remember { mutableStateOf<Debt?>(null) }
+    // A movement opened from its own button, with the type and the full amount filled in.
+    var settling by remember { mutableStateOf<Pair<Debt, String>?>(null) }
     var deleting by remember { mutableStateOf<Debt?>(null) }
-    val shown = debts.filter { !it.deleted || it.pending }
+    val order = listOf("borrowed", "loan", "lent")
+    val shown =
+        debts
+            .filter { !it.deleted || it.pending }
+            .sortedWith(compareBy<Debt> { order.indexOf(it.kind) }.thenByDescending { outstanding(it, operations) })
+    val totals = order.associateWith { kind -> debts.filter { !it.deleted && it.kind == kind }.sumOf { outstanding(it, operations) } }
     Page("Debts and lending", "Borrowed, lent and loans.", onBack = onBack, onAdd = { creating = true }, addDescription = "Add debt") {
-        if (debts.isEmpty()) item { InsetGroup { NoteRow("Add money you borrowed, lent or owe on a loan.") } }
+        if (debts.isEmpty()) {
+            item { InsetGroup { NoteRow("Add money you borrowed, lent or owe on a loan.") } }
+        } else {
+            item {
+                InsetGroup {
+                    ValueRow("Borrowed", formatAmountMinor(totals.getValue("borrowed")))
+                    CellDivider()
+                    ValueRow("Loans", formatAmountMinor(totals.getValue("loan")))
+                    CellDivider()
+                    ValueRow("Owed to you", formatAmountMinor(totals.getValue("lent")))
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
         items(shown, key = { it.id }) { debt ->
             val remaining = outstanding(debt, operations)
             val breakdown = debtBreakdown(debt, operations)
@@ -64,6 +83,23 @@ fun DebtsScreen(
                     CellDivider()
                     ValueRow("Interest", formatAmountMinor(breakdown.interestMinor))
                 }
+                if (debt.note.isNotBlank()) {
+                    CellDivider()
+                    NoteRow(debt.note)
+                }
+                val returns = operations.filter { !it.deleted && it.debtId == debt.id && it.kind == "debt_collection" }
+                if (returns.isNotEmpty()) {
+                    val (cash, bank) = returns.partition { entry -> accounts.any { it.id == entry.toAccountId && it.kind == "cash" } }
+                    CellDivider()
+                    ValueRow(
+                        "Returned",
+                        formatAmountMinor(returns.sumOf { it.amountMinor }),
+                        detail =
+                            listOf("Cash" to cash, "Bank" to bank)
+                                .filter { it.second.isNotEmpty() }
+                                .joinToString(" · ") { (label, rows) -> "$label ${formatAmountMinor(rows.sumOf { it.amountMinor })}" },
+                    )
+                }
                 val lost = operations.filter { !it.deleted && it.debtId == debt.id && it.kind == "debt_writeoff" }
                 if (lost.isNotEmpty()) {
                     CellDivider()
@@ -83,7 +119,9 @@ fun DebtsScreen(
                     ActionCell("Record movement", { recording = debt })
                     if (debt.kind == "lent" && remaining > 0) {
                         CellDivider()
-                        ActionCell("Not coming back", { writingOff = debt })
+                        ActionCell("Money returned", { settling = debt to "debt_collection" })
+                        CellDivider()
+                        ActionCell("Not coming back", { settling = debt to "debt_writeoff" })
                     }
                 }
                 SyncRows(
@@ -98,14 +136,14 @@ fun DebtsScreen(
         item { SectionFooter("Opening amounts leave your bank and cash balances unchanged.") }
     }
     if (creating) {
-        DebtEditor(null, onDismiss = { creating = false }, onSave = { kind, name, opening, due ->
-            submit { repository.phaseTwo.addDebt(ownerId, kind, name, opening, due) }
+        DebtEditor(null, onDismiss = { creating = false }, onSave = { kind, name, opening, due, note ->
+            submit { repository.phaseTwo.addDebt(ownerId, kind, name, opening, due, note) }
             creating = false
         })
     }
     editing?.let { debt ->
-        DebtEditor(debt, onDismiss = { editing = null }, onSave = { _, name, opening, due ->
-            submit { repository.phaseTwo.updateDebt(debt, name, opening, due) }
+        DebtEditor(debt, onDismiss = { editing = null }, onSave = { _, name, opening, due, note ->
+            submit { repository.phaseTwo.updateDebt(debt, name, opening, due, note) }
             editing = null
         }, onDelete = {
             editing = null
@@ -117,7 +155,7 @@ fun DebtsScreen(
             submit { repository.saveOperation(it) }
         })
     }
-    writingOff?.let { debt ->
+    settling?.let { (debt, kind) ->
         DebtCardEntryEditor(
             ownerId,
             debt,
@@ -125,9 +163,9 @@ fun DebtsScreen(
             accounts,
             categories,
             null,
-            onDismiss = { writingOff = null },
+            onDismiss = { settling = null },
             onSave = { submit { repository.saveOperation(it) } },
-            startKind = "debt_writeoff",
+            startKind = kind,
             startAmountMinor = outstanding(debt, operations),
         )
     }
@@ -145,7 +183,7 @@ fun DebtsScreen(
 private fun DebtEditor(
     existing: Debt?,
     onDismiss: () -> Unit,
-    onSave: (String, String, Long, String?) -> Unit,
+    onSave: (String, String, Long, String?, String) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
     var kind by remember(existing?.id) { mutableStateOf(existing?.kind ?: "borrowed") }
@@ -154,12 +192,13 @@ private fun DebtEditor(
         mutableStateOf(existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00")
     }
     var due by remember(existing?.id) { mutableStateOf(existing?.dueOn ?: "") }
+    var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     val openingMinor = parseSignedAmountMinor(opening)
     EditSheet(
         title = if (existing == null) "Add debt or lending" else "Edit details",
-        saveEnabled = name.trim().length in 1..80 && openingMinor != null && openingMinor >= 0,
+        saveEnabled = name.trim().length in 1..80 && openingMinor != null && openingMinor >= 0 && note.length <= 1000,
         onDismiss = onDismiss,
-        onSave = { onSave(kind, name.trim(), requireNotNull(openingMinor), due.ifBlank { null }) },
+        onSave = { onSave(kind, name.trim(), requireNotNull(openingMinor), due.ifBlank { null }, note) },
         onDelete = onDelete,
     ) {
         SheetField(name, { name = it }, "Person or lender")
@@ -171,6 +210,7 @@ private fun DebtEditor(
             }
             DateField("Due date", due, { due = it }, clearable = true)
         }
+        SheetField(note, { note = it }, "Note", singleLine = false)
         if (existing != null) SectionFooter("Change the opening amount only if setup was wrong.")
     }
 }

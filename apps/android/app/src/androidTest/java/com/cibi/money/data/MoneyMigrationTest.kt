@@ -54,6 +54,7 @@ class MoneyMigrationTest {
                         MoneyDatabase.MIGRATION_3_4,
                         MoneyDatabase.MIGRATION_4_5,
                         MoneyDatabase.MIGRATION_5_6,
+                        MoneyDatabase.MIGRATION_6_7,
                     ).build()
             val account =
                 upgraded

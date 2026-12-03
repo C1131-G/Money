@@ -62,6 +62,7 @@ fun parseExport(
                     it.date("opened_on"),
                     it.optionalDate("due_on"),
                     it.flag("deleted"),
+                    note = it.optional("note").orEmpty(),
                 )
             },
         cards =

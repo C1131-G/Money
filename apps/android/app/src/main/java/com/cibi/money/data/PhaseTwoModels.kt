@@ -19,6 +19,7 @@ data class Debt(
     val pending: Boolean = false,
     val conflict: Boolean = false,
     val deletedAt: String? = null,
+    val note: String = "",
 )
 
 @Entity(tableName = "cards")
@@ -48,6 +49,7 @@ data class RemoteDebt(
     @SerialName("due_on") val dueOn: String? = null,
     @SerialName("deleted_at") val deletedAt: String? = null,
     val revision: Int,
+    val note: String = "",
 )
 
 @Serializable
@@ -63,7 +65,8 @@ data class RemoteCard(
     val revision: Int,
 )
 
-fun RemoteDebt.local() = Debt(id, ownerId, kind, name, openingMinor, openedOn, dueOn, deletedAt != null, revision, deletedAt = deletedAt)
+fun RemoteDebt.local() =
+    Debt(id, ownerId, kind, name, openingMinor, openedOn, dueOn, deletedAt != null, revision, deletedAt = deletedAt, note = note)
 
 fun RemoteCard.local() =
     Card(id, ownerId, name, openingOwedMinor, openedOn, statementDay, dueDay, deletedAt != null, revision, deletedAt = deletedAt)
