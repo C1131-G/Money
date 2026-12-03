@@ -25,6 +25,7 @@ data class RecurringTemplate(
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
+    val deleted: Boolean = false,
 )
 
 @Entity(tableName = "recurring_decisions")
@@ -52,6 +53,7 @@ data class SavingsGoal(
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
+    val deleted: Boolean = false,
 )
 
 @Entity(tableName = "savings_events")
@@ -86,6 +88,7 @@ data class RemoteRecurringTemplate(
     val note: String,
     val archived: Boolean,
     val revision: Int,
+    @SerialName("deleted_at") val deletedAt: String? = null,
 )
 
 @Serializable
@@ -109,6 +112,7 @@ data class RemoteSavingsGoal(
     @SerialName("target_on") val targetOn: String? = null,
     val archived: Boolean,
     val revision: Int,
+    @SerialName("deleted_at") val deletedAt: String? = null,
 )
 
 @Serializable
@@ -141,10 +145,22 @@ fun RemoteRecurringTemplate.local() =
         note,
         archived,
         revision,
+        deleted = deletedAt != null,
     )
 
 fun RemoteRecurringDecision.local() = RecurringDecision(id, ownerId, templateId, scheduledOn, status, operationId, revision)
 
-fun RemoteSavingsGoal.local() = SavingsGoal(id, ownerId, name, targetMinor, createdOn, targetOn, archived, revision)
+fun RemoteSavingsGoal.local() =
+    SavingsGoal(
+        id,
+        ownerId,
+        name,
+        targetMinor,
+        createdOn,
+        targetOn,
+        archived,
+        revision,
+        deleted = deletedAt != null,
+    )
 
 fun RemoteSavingsEvent.local() = SavingsEvent(id, ownerId, goalId, accountId, amountMinor, entryDate, note, revision)

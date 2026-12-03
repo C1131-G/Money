@@ -39,16 +39,17 @@ fun parseExport(
                     it.number("opening_balance_minor"),
                     it.date("opened_on"),
                     it.optional("archived_at"),
+                    deleted = it.flag("deleted"),
                 )
             },
         categories =
             list("categories") {
-                Category(it.id("id"), ownerId, it.text("name"), it.text("kind"), it.optional("archived_at"))
+                Category(it.id("id"), ownerId, it.text("name"), it.text("kind"), it.optional("archived_at"), deleted = it.flag("deleted"))
             },
         budgets =
             list("budgets") {
                 val month = YearMonth.parse(it.text("month")).toString()
-                Budget(it.id("id"), ownerId, it.id("category_id"), month, it.number("limit_minor"))
+                Budget(it.id("id"), ownerId, it.id("category_id"), month, it.number("limit_minor"), deleted = it.flag("deleted"))
             },
         debts =
             list("debts") {
@@ -113,6 +114,7 @@ fun parseExport(
                     it.optionalId("card_id"),
                     it.optional("note").orEmpty(),
                     it.flag("archived"),
+                    deleted = it.flag("deleted"),
                 )
             },
         decisions =
@@ -136,6 +138,7 @@ fun parseExport(
                     it.date("created_on"),
                     it.optionalDate("target_on"),
                     it.flag("archived"),
+                    deleted = it.flag("deleted"),
                 )
             },
         events =

@@ -37,6 +37,12 @@ class MoneyRepository(
             scheduleReminders()
         }
 
+    val deletion =
+        RecordDeletion(database) {
+            scheduleSync()
+            scheduleReminders()
+        }
+
     fun databaseDao() = database.money()
 
     /** Removes this account's money data from the cloud and this phone. The sign-in stays. */

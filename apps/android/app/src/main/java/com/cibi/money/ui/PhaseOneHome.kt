@@ -209,6 +209,7 @@ private fun OverviewScreen(
             cards.filter { !it.deleted }.sumOf { cardOwed(it, operations) }
     val owedToYou = debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) }
     val open = accounts.filter { it.archivedAt == null }
+    val noAccounts = accounts.all { it.deleted }
     val conflicts =
         operations.any { it.conflict } || accounts.any { it.conflict } || debts.any { it.conflict } || cards.any { it.conflict }
     Page("Cmon", "Your money today.") {
@@ -217,7 +218,7 @@ private fun OverviewScreen(
                 Column(Modifier.padding(16.dp)) {
                     Text("Available across accounts", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
                     Text(
-                        formatAmountMinor(accounts.sumOf { balance(it, operations) }),
+                        formatAmountMinor(accounts.filter { !it.deleted }.sumOf { balance(it, operations) }),
                         style = MaterialTheme.typography.displaySmall,
                     )
                 }
@@ -233,10 +234,10 @@ private fun OverviewScreen(
         }
         item {
             Spacer(Modifier.height(16.dp))
-            PrimaryButton(onClick = if (accounts.isEmpty()) onAccounts else onAdd, modifier = Modifier.fillMaxWidth()) {
-                Text(if (accounts.isEmpty()) "Add account" else "Record money movement")
+            PrimaryButton(onClick = if (noAccounts) onAccounts else onAdd, modifier = Modifier.fillMaxWidth()) {
+                Text(if (noAccounts) "Add account" else "Record money movement")
             }
-            if (accounts.isEmpty()) {
+            if (noAccounts) {
                 SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
             }
         }

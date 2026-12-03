@@ -20,6 +20,7 @@ fun RecurringTemplate.payload(): JsonObject =
         cardId?.let { put("card_id", it) }
         put("note", note)
         put("archived", archived)
+        if (deleted) put("deleted", true)
     }
 
 fun RecurringDecision.payload(): JsonObject =
@@ -39,6 +40,7 @@ fun SavingsGoal.payload(): JsonObject =
         put("created_on", createdOn)
         targetOn?.let { put("target_on", it) }
         put("archived", archived)
+        if (deleted) put("deleted", true)
     }
 
 fun SavingsEvent.payload(): JsonObject =

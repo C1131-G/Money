@@ -96,6 +96,12 @@ interface MoneyDao {
         ownerId: String,
     ): Budget?
 
+    @Query("SELECT * FROM budgets WHERE ownerId = :ownerId AND categoryId = :categoryId")
+    suspend fun categoryBudgets(
+        ownerId: String,
+        categoryId: String,
+    ): List<Budget>
+
     @Query("SELECT * FROM operations WHERE ownerId = :ownerId ORDER BY entryDate DESC, createdAt DESC")
     fun operations(ownerId: String): Flow<List<Operation>>
 

@@ -22,6 +22,7 @@ fun Account.payload(): JsonObject =
         put("opening_balance_minor", openingBalanceMinor)
         put("opened_on", openedOn)
         archivedAt?.let { put("archived_at", it) }
+        if (deleted) put("deleted", true)
     }
 
 fun Category.payload(): JsonObject =
@@ -30,6 +31,7 @@ fun Category.payload(): JsonObject =
         put("name", name)
         put("kind", kind)
         archivedAt?.let { put("archived_at", it) }
+        if (deleted) put("deleted", true)
     }
 
 fun Budget.payload(): JsonObject =
@@ -38,6 +40,7 @@ fun Budget.payload(): JsonObject =
         put("category_id", categoryId)
         put("month", month)
         put("limit_minor", limitMinor)
+        if (deleted) put("deleted", true)
     }
 
 fun Debt.payload(): JsonObject =

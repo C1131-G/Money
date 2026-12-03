@@ -90,11 +90,19 @@ fun EntriesScreen(
                 InsetGroup(Modifier.padding(top = 8.dp)) {
                     ChoiceField("Type", kind, entryKinds) { kind = it }
                     CellDivider()
-                    ChoiceField("Account", accountId, listOf("all" to "All accounts") + accounts.map { it.id to it.name }) {
+                    ChoiceField(
+                        "Account",
+                        accountId,
+                        listOf("all" to "All accounts") + accounts.filter { !it.deleted }.map { it.id to it.name },
+                    ) {
                         accountId = it
                     }
                     CellDivider()
-                    ChoiceField("Category", categoryId, listOf("all" to "All categories") + categories.map { it.id to it.name }) {
+                    ChoiceField(
+                        "Category",
+                        categoryId,
+                        listOf("all" to "All categories") + categories.filter { !it.deleted }.map { it.id to it.name },
+                    ) {
                         categoryId = it
                     }
                     CellDivider()

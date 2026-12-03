@@ -52,8 +52,14 @@ private class ImportPlanner(
             .mapNotNull { imported ->
                 if (existing.categories.any { it.id == imported.id }) return@mapNotNull null
                 existing.categories
-                    .firstOrNull { it.kind == imported.kind && it.name.trim().equals(imported.name.trim(), ignoreCase = true) }
-                    ?.let { imported.id to it.id }
+                    .firstOrNull {
+                        !it.deleted &&
+                            it.kind == imported.kind &&
+                            it.name.trim().equals(
+                                imported.name.trim(),
+                                ignoreCase = true,
+                            )
+                    }?.let { imported.id to it.id }
             }.toMap()
 
     private val decisions = fresh(file.decisions, existing.decisions) { it.id }
@@ -82,9 +88,10 @@ private class ImportPlanner(
         addGoals()
         addDebtsAndCards()
         addBudgets()
-        templates.forEach { add("recurring_template", it.id, it.copy(ownerId = ownerId, pending = true, conflict = false), it.payload()) }
+        addTemplates()
         decisions.filter { it.operationId == null || operations.none { op -> op.id == it.operationId } }.forEach(::addDecision)
         addOperationsAndSavings()
+        deleteTemplates()
         return steps + finish
     }
 
@@ -113,16 +120,20 @@ private class ImportPlanner(
         fresh(file.accounts, existing.accounts) { it.id }.forEach { account ->
             val row = account.copy(ownerId = ownerId, revision = 1, pending = true, conflict = false)
             balances[row.id] = row.openingBalanceMinor
-            add("account", row.id, row.copy(archivedAt = null), row.copy(archivedAt = null).payload())
-            if (row.archivedAt != null) finish += ImportStep("account", row.id, 1, row.copy(revision = 2), row.payload())
+            val open = row.copy(archivedAt = null, deleted = false)
+            add("account", row.id, open, open.payload())
+            val closed = row.archivedAt != null || row.deleted
+            if (closed) finish += closing("account", row.id, row.deleted, row.copy(revision = 2), row.payload())
         }
     }
 
     private fun addCategories() {
         fresh(file.categories, existing.categories) { it.id }.filter { it.id !in categoryIds }.forEach { category ->
             val row = category.copy(ownerId = ownerId, revision = 1, pending = true, conflict = false)
-            add("category", row.id, row.copy(archivedAt = null), row.copy(archivedAt = null).payload())
-            if (row.archivedAt != null) finish += ImportStep("category", row.id, 1, row.copy(revision = 2), row.payload())
+            val open = row.copy(archivedAt = null, deleted = false)
+            add("category", row.id, open, open.payload())
+            val closed = row.archivedAt != null || row.deleted
+            if (closed) finish += closing("category", row.id, row.deleted, row.copy(revision = 2), row.payload())
         }
     }
 
@@ -131,8 +142,10 @@ private class ImportPlanner(
         fresh(file.goals, existing.goals) { it.id }.forEach { goal ->
             // Created open, so money can be set aside before it is archived again.
             val row = goal.copy(ownerId = ownerId, revision = 1, pending = true, conflict = false)
-            add("savings_goal", row.id, row.copy(archived = false), row.copy(archived = false).payload())
-            if (row.archived) finish.add(0, ImportStep("savings_goal", row.id, 1, row.copy(revision = 2), row.payload()))
+            val open = row.copy(archived = false, deleted = false)
+            add("savings_goal", row.id, open, open.payload())
+            val closed = row.archived || row.deleted
+            if (closed) finish.add(0, closing("savings_goal", row.id, row.deleted, row.copy(revision = 2), row.payload()))
         }
     }
 
@@ -164,9 +177,33 @@ private class ImportPlanner(
                     pending = true,
                     conflict = false,
                 )
-            if (taken.add(row.categoryId to row.month)) add("budget", row.id, row, row.payload())
+            if (!row.deleted && taken.add(row.categoryId to row.month)) add("budget", row.id, row, row.payload())
         }
     }
+
+    private fun addTemplates() {
+        templates.forEach { template ->
+            val row = template.copy(ownerId = ownerId, revision = 1, pending = true, conflict = false)
+            val open = row.copy(deleted = false)
+            add("recurring_template", row.id, open, open.payload())
+        }
+    }
+
+    // After the decisions, which the server only accepts for a schedule that still exists.
+    private fun deleteTemplates() {
+        templates.filter { it.deleted }.forEach {
+            val row = it.copy(ownerId = ownerId, revision = 2, pending = true, conflict = false)
+            finish += closing("recurring_template", row.id, true, row, row.payload())
+        }
+    }
+
+    private fun closing(
+        entity: String,
+        recordId: String,
+        deleted: Boolean,
+        record: Any,
+        payload: JsonObject,
+    ) = ImportStep(commandEntity(entity, deleted), recordId, 1, record, payload)
 
     private fun addDecision(decision: RecurringDecision) {
         val row = decision.copy(ownerId = ownerId, revision = 1, pending = true, conflict = false)

@@ -17,6 +17,7 @@ data class Account(
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
+    val deleted: Boolean = false,
 )
 
 @Entity(tableName = "categories")
@@ -29,6 +30,7 @@ data class Category(
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
+    val deleted: Boolean = false,
 )
 
 @Entity(tableName = "budgets")
@@ -41,6 +43,7 @@ data class Budget(
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
+    val deleted: Boolean = false,
 )
 
 @Entity(tableName = "operations")
@@ -96,6 +99,7 @@ data class RemoteAccount(
     @SerialName("opened_on") val openedOn: String,
     @SerialName("archived_at") val archivedAt: String? = null,
     val revision: Int,
+    @SerialName("deleted_at") val deletedAt: String? = null,
 )
 
 @Serializable
@@ -106,6 +110,7 @@ data class RemoteCategory(
     val kind: String,
     @SerialName("archived_at") val archivedAt: String? = null,
     val revision: Int,
+    @SerialName("deleted_at") val deletedAt: String? = null,
 )
 
 @Serializable
@@ -116,6 +121,7 @@ data class RemoteBudget(
     val month: String,
     @SerialName("limit_minor") val limitMinor: Long,
     val revision: Int,
+    @SerialName("deleted_at") val deletedAt: String? = null,
 )
 
 @Serializable
@@ -137,11 +143,22 @@ data class RemoteOperation(
     val revision: Int,
 )
 
-fun RemoteAccount.local() = Account(id, ownerId, name, kind, openingBalanceMinor, openedOn, archivedAt, revision)
+fun RemoteAccount.local() =
+    Account(
+        id,
+        ownerId,
+        name,
+        kind,
+        openingBalanceMinor,
+        openedOn,
+        archivedAt,
+        revision,
+        deleted = deletedAt != null,
+    )
 
-fun RemoteCategory.local() = Category(id, ownerId, name, kind, archivedAt, revision)
+fun RemoteCategory.local() = Category(id, ownerId, name, kind, archivedAt, revision, deleted = deletedAt != null)
 
-fun RemoteBudget.local() = Budget(id, ownerId, categoryId, month.take(7), limitMinor, revision)
+fun RemoteBudget.local() = Budget(id, ownerId, categoryId, month.take(7), limitMinor, revision, deleted = deletedAt != null)
 
 fun RemoteOperation.local() =
     Operation(

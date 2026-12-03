@@ -142,7 +142,8 @@ class PhaseFourSync(
         revision: Int,
     ) {
         dao.save(record)
-        money.enqueue(MoneyRepository.command(record.ownerId, "recurring_template", record.id, revision, record.payload()))
+        val entity = commandEntity("recurring_template", record.deleted)
+        money.enqueue(MoneyRepository.command(record.ownerId, entity, record.id, revision, record.payload()))
     }
 
     private suspend fun queue(
@@ -158,7 +159,8 @@ class PhaseFourSync(
         revision: Int,
     ) {
         dao.save(record)
-        money.enqueue(MoneyRepository.command(record.ownerId, "savings_goal", record.id, revision, record.payload()))
+        val entity = commandEntity("savings_goal", record.deleted)
+        money.enqueue(MoneyRepository.command(record.ownerId, entity, record.id, revision, record.payload()))
     }
 
     private suspend fun queue(

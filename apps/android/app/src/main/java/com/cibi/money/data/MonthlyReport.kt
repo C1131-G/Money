@@ -63,8 +63,9 @@ fun monthlyReport(
                 )
             }
         }
+    val monthBudgets = budgets.filter { !it.deleted && it.month == month.toString() }
     val budgetLines =
-        budgets.filter { it.month == month.toString() }.map { budget ->
+        monthBudgets.map { budget ->
             BudgetReportLine(
                 categories.firstOrNull { it.id == budget.categoryId }?.name ?: "Category",
                 budget.limitMinor,
@@ -76,11 +77,11 @@ fun monthlyReport(
         month = month,
         incomeMinor = totalIncome(entries),
         expenseMinor = totalSpent(entries),
-        budgetLimitMinor = budgets.filter { it.month == month.toString() }.sumOf { it.limitMinor },
-        budgetSpentMinor = budgets.filter { it.month == month.toString() }.sumOf { budgetSpent(it, entries) },
+        budgetLimitMinor = monthBudgets.sumOf { it.limitMinor },
+        budgetSpentMinor = monthBudgets.sumOf { budgetSpent(it, entries) },
         budgetLines = budgetLines,
         accountBalances =
-            accounts.filter { it.openedOn <= end }.map { account ->
+            accounts.filter { !it.deleted && it.openedOn <= end }.map { account ->
                 ReportLine(
                     account.name,
                     balance(account, throughEnd),

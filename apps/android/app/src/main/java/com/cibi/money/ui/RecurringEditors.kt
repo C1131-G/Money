@@ -50,6 +50,7 @@ fun RecurringTemplateEditor(
     cards: List<Card>,
     onDismiss: () -> Unit,
     onSave: (RecurringTemplate) -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
     var kind by remember(existing?.id) { mutableStateOf(existing?.kind ?: "expense") }
@@ -84,6 +85,7 @@ fun RecurringTemplateEditor(
         title = if (existing == null) "New recurring item" else "Edit recurring item",
         saveEnabled = valid,
         onDismiss = onDismiss,
+        onDelete = onDelete,
         onSave = {
             onSave(
                 RecurringTemplate(
@@ -225,7 +227,7 @@ fun RecurringConfirmEditor(
                 ChoiceField(
                     "Category",
                     categoryId,
-                    categories.filter { it.kind == categoryKind }.map { it.id to it.name },
+                    categories.filter { it.kind == categoryKind && !it.deleted }.map { it.id to it.name },
                 ) { categoryId = it }
             }
         }

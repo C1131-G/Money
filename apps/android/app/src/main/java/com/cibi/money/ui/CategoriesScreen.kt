@@ -20,9 +20,10 @@ fun CategoriesScreen(
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Category?>(null) }
+    var deleting by remember { mutableStateOf<Category?>(null) }
     Page("Categories", "What your money is for.", onBack = onBack, onAdd = { creating = true }, addDescription = "Add category") {
         listOf("expense", "income").forEach { kind ->
-            val group = categories.filter { it.kind == kind }
+            val group = categories.filter { it.kind == kind && (!it.deleted || it.conflict) }
             item {
                 SectionHeader(kind.replaceFirstChar { it.uppercase() })
                 InsetGroup {
@@ -31,7 +32,12 @@ fun CategoriesScreen(
                         if (index > 0) CellDivider()
                         ValueRow(
                             category.name,
-                            detail = if (category.archivedAt != null) "Archived" else null,
+                            detail =
+                                when {
+                                    category.deleted -> "Deleted"
+                                    category.archivedAt != null -> "Archived"
+                                    else -> null
+                                },
                             chevron = true,
                             onClick = { editing = category },
                         )
@@ -57,7 +63,18 @@ fun CategoriesScreen(
         }, onArchive = {
             submit { repository.updateCategory(category, category.name, category.archivedAt == null) }
             editing = null
+        }, onDelete = {
+            editing = null
+            deleting = category
         })
+    }
+    deleting?.let { category ->
+        ConfirmDeleteDialog(
+            "Delete ${category.name}?",
+            "Past entries keep this name. Its budgets and recurring items are deleted too.",
+            onDismiss = { deleting = null },
+            onConfirm = { submit { repository.deletion.category(category) } },
+        )
     }
 }
 
@@ -67,6 +84,7 @@ private fun CategoryEditor(
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit,
     onArchive: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
     var kind by remember(existing?.id) { mutableStateOf(existing?.kind ?: "expense") }
@@ -74,6 +92,7 @@ private fun CategoryEditor(
         title = if (existing == null) "Add category" else "Edit category",
         saveEnabled = name.trim().length in 1..60,
         onDismiss = onDismiss,
+        onDelete = onDelete,
         onSave = {
             onSave(name.trim(), kind)
             onDismiss()

@@ -39,7 +39,9 @@ fun RecurringScreen(
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<RecurringTemplate?>(null) }
+    var deleting by remember { mutableStateOf<RecurringTemplate?>(null) }
     var confirming by remember { mutableStateOf<Pair<RecurringTemplate, String>?>(null) }
+    val schedules = templates.filter { !it.deleted || it.conflict }
     val today = LocalDate.now()
     val decided = decisions.map { it.id }.toSet()
     val pending =
@@ -70,10 +72,10 @@ fun RecurringScreen(
             Spacer(Modifier.height(12.dp))
         }
         item { SectionHeader("Schedules") }
-        if (templates.isEmpty()) {
+        if (schedules.isEmpty()) {
             item { InsetGroup { NoteRow("Add a bill, subscription, income, transfer or payment schedule.") } }
         }
-        items(templates, key = { it.id }) { template ->
+        items(schedules, key = { it.id }) { template ->
             val next =
                 occurrences(template, today.plusYears(2))
                     .firstOrNull { it.isAfter(today) && occurrenceId(template.id, it.toString()) !in decided }
@@ -85,7 +87,11 @@ fun RecurringScreen(
                         "${template.cadence.replaceFirstChar { it.uppercase() }} ${template.kind.replace('_', ' ')} · " +
                             "from ${readableDate(template.startOn)}" +
                             (template.endOn?.let { " to ${readableDate(it)}" } ?: "") +
-                            if (template.archived) " · Archived" else "",
+                            when {
+                                template.deleted -> " · Deleted"
+                                template.archived -> " · Archived"
+                                else -> ""
+                            },
                     chevron = true,
                     onClick = { editing = template },
                 )
@@ -140,7 +146,18 @@ fun RecurringScreen(
         RecurringTemplateEditor(ownerId, template, accounts, categories, debts, cards, onDismiss = { editing = null }, onSave = {
             submit { repository.phaseFour.saveTemplate(it) }
             editing = null
+        }, onDelete = {
+            editing = null
+            deleting = template
         })
+    }
+    deleting?.let { template ->
+        ConfirmDeleteDialog(
+            "Delete ${template.name}?",
+            "It stops coming up. Entries you already confirmed stay.",
+            onDismiss = { deleting = null },
+            onConfirm = { submit { repository.deletion.template(template) } },
+        )
     }
     confirming?.let { (template, date) ->
         RecurringConfirmEditor(

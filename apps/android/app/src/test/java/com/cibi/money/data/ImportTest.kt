@@ -106,4 +106,20 @@ class ImportTest {
         assertThrows(IllegalArgumentException::class.java) { parseExport("""{"app":"crou","version":1}""", "owner") }
         assertThrows(IllegalArgumentException::class.java) { parseExport("not json", "owner") }
     }
+
+    @Test fun importsDeletedRecordsAsDeletes() {
+        val gone = Account(id(30), "owner", "Old bank", "bank", 0, "2026-01-01", "2026-02-01T00:00:00Z", deleted = true)
+        val steps = planImport(MoneyRecords(accounts = listOf(gone)), MoneyRecords(), "owner")
+        assertEquals(listOf("account:0", "delete_account:1"), steps.map { "${it.entity}:${it.expectedRevision}" })
+        assertEquals(gone, parseExport(export(gone), "owner").accounts.single())
+        val move = operation(31, "transfer", 100, "2026-01-02", from = gone.id, to = bank.id)
+        assertEquals(listOf(move), accountEntries(gone.id, listOf(move, spent, move.copy(deleted = true))))
+    }
+
+    private fun export(account: Account) =
+        buildJsonObject {
+            put("app", "cmon")
+            put("version", 1)
+            put("accounts", JsonArray(listOf(account.payload())))
+        }.toString()
 }

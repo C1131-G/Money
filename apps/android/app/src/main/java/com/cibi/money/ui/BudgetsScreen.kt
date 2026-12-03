@@ -31,11 +31,15 @@ fun BudgetsScreen(
 ) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var editing by remember { mutableStateOf<Category?>(null) }
-    val current = budgets.filter { it.month == month }
+    val current = budgets.filter { it.month == month && (!it.deleted || it.conflict) }
     val planned = current.sumOf { it.limitMinor }
     val spent = current.sumOf { budgetSpent(it, operations) }
     val listed =
-        categories.filter { it.kind == "expense" && (it.archivedAt == null || current.any { budget -> budget.categoryId == it.id }) }
+        categories.filter {
+            it.kind == "expense" &&
+                !it.deleted &&
+                (it.archivedAt == null || current.any { budget -> budget.categoryId == it.id })
+        }
     Page("Budgets", "Monthly limits by category.", onBack = onBack) {
         item { MonthStepper(YearMonth.parse(month)) { month = it.toString() } }
         item {
@@ -79,10 +83,22 @@ fun BudgetsScreen(
     }
     editing?.let { category ->
         val existing = current.firstOrNull { it.categoryId == category.id }
-        BudgetEditor(category.name, existing, onDismiss = { editing = null }, onSave = { limit ->
-            submit { repository.setBudget(ownerId, category.id, month, limit) }
-            editing = null
-        })
+        BudgetEditor(
+            category.name,
+            existing,
+            onDismiss = { editing = null },
+            onSave = { limit ->
+                submit { repository.setBudget(ownerId, category.id, month, limit) }
+                editing = null
+            },
+            onDelete =
+                existing?.let { budget ->
+                    {
+                        submit { repository.deletion.budget(budget) }
+                        editing = null
+                    }
+                },
+        )
     }
 }
 
@@ -92,6 +108,7 @@ private fun BudgetEditor(
     existing: Budget?,
     onDismiss: () -> Unit,
     onSave: (Long) -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     var amount by remember(existing?.id) { mutableStateOf(existing?.limitMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "") }
     val limit = parseSignedAmountMinor(amount)
@@ -99,6 +116,7 @@ private fun BudgetEditor(
         title = "$categoryName budget",
         saveEnabled = limit != null && limit >= 0,
         onDismiss = onDismiss,
+        onDelete = onDelete,
         onSave = { onSave(requireNotNull(limit)) },
     ) {
         SheetField(amount, { amount = it }, "Monthly limit (₹)", KeyboardType.Decimal)

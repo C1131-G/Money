@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Operation::class, LegacyEntry::class, OutboxCommand::class, Receipt::class,
         RecurringTemplate::class, RecurringDecision::class, SavingsGoal::class, SavingsEvent::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class MoneyDatabase : RoomDatabase() {
@@ -51,6 +51,15 @@ abstract class MoneyDatabase : RoomDatabase() {
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS `receipts` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `fileName` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, `storagePath` TEXT NOT NULL, `state` TEXT NOT NULL, `error` TEXT, PRIMARY KEY(`id`))",
                     )
+                }
+            }
+
+        val MIGRATION_5_6 =
+            object : Migration(5, 6) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    listOf("accounts", "categories", "budgets", "recurring_templates", "savings_goals").forEach { table ->
+                        db.execSQL("ALTER TABLE `$table` ADD COLUMN `deleted` INTEGER NOT NULL DEFAULT 0")
+                    }
                 }
             }
 

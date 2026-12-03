@@ -37,12 +37,14 @@ fun SavingsScreen(
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SavingsGoal?>(null) }
+    var deleting by remember { mutableStateOf<SavingsGoal?>(null) }
+    val listed = goals.filter { !it.deleted || it.conflict }
     var moving by remember { mutableStateOf<SavingsGoal?>(null) }
     Page("Savings goals", "Money set aside inside your accounts.", onBack = onBack, onAdd = { creating = true }) {
-        if (goals.isEmpty()) {
+        if (listed.isEmpty()) {
             item { InsetGroup { NoteRow("Create a goal, then set money aside from one or more accounts.") } }
         }
-        items(goals, key = { it.id }) { goal ->
+        items(listed, key = { it.id }) { goal ->
             InsetGroup {
                 ValueRow(
                     goal.name,
@@ -50,9 +52,13 @@ fun SavingsScreen(
                     detail =
                         goalStatus(goal, events, LocalDate.now()) +
                             (goal.targetOn?.let { " · Target ${readableDate(it)}" } ?: "") +
-                            if (goal.archived) " · Archived" else "",
-                    chevron = !goal.archived,
-                    onClick = if (goal.archived) null else ({ editing = goal }),
+                            when {
+                                goal.deleted -> " · Deleted"
+                                goal.archived -> " · Archived"
+                                else -> ""
+                            },
+                    chevron = !goal.deleted,
+                    onClick = if (goal.deleted) null else ({ editing = goal }),
                 )
                 CellDivider()
                 ActionCell(if (goal.archived) "Release money" else "Set aside or release", { moving = goal })
@@ -69,11 +75,12 @@ fun SavingsScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
-        if (accounts.isNotEmpty()) {
+        val open = accounts.filter { !it.deleted }
+        if (open.isNotEmpty()) {
             item {
                 SectionHeader("Set aside by account")
                 InsetGroup {
-                    accounts.forEachIndexed { index, account ->
+                    open.forEachIndexed { index, account ->
                         val available = unearmarked(account, operations, events)
                         if (index > 0) CellDivider()
                         ValueRow(
@@ -124,7 +131,18 @@ fun SavingsScreen(
         SavingsGoalEditor(goal, ownerId, onDismiss = { editing = null }, onSave = {
             submit { repository.phaseFour.saveGoal(it) }
             editing = null
+        }, onDelete = {
+            editing = null
+            deleting = goal
         })
+    }
+    deleting?.let { goal ->
+        ConfirmDeleteDialog(
+            "Delete ${goal.name}?",
+            "Release any money set aside first. Account balances don't change, and history stays.",
+            onDismiss = { deleting = null },
+            onConfirm = { submit { repository.deletion.goal(goal) } },
+        )
     }
     moving?.let { goal ->
         SavingsMovementEditor(goal, accounts, operations, events, onDismiss = { moving = null }, onSave = { account, amount, date, note ->

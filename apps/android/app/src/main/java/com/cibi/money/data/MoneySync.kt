@@ -9,6 +9,16 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
+/** Marks an outbox command as a delete of the entity named after it. */
+const val DELETE = "delete_"
+
+fun commandEntity(
+    entity: String,
+    deleted: Boolean,
+) = if (deleted) DELETE + entity else entity
+
+private val phaseFourEntities = setOf("recurring_template", "recurring_decision", "savings_goal", "savings_event")
+
 class MoneySync(
     private val database: MoneyDatabase,
     private val client: SupabaseClient,
@@ -32,18 +42,16 @@ class MoneySync(
                 }
                 try {
                     client.postgrest.rpc(
-                        if (command.entity in
-                            setOf("recurring_template", "recurring_decision", "savings_goal", "savings_event")
-                        ) {
-                            "money_apply_phase4"
-                        } else {
-                            "money_apply_change"
+                        when {
+                            command.entity.startsWith(DELETE) -> "money_delete_record"
+                            command.entity in phaseFourEntities -> "money_apply_phase4"
+                            else -> "money_apply_change"
                         },
                         Json.encodeToJsonElement(
                             ChangeRequest.serializer(),
                             ChangeRequest(
                                 command.commandId,
-                                command.entity,
+                                command.entity.removePrefix(DELETE),
                                 Json.parseToJsonElement(command.payload) as JsonObject,
                                 command.expectedRevision,
                             ),
@@ -69,14 +77,15 @@ class MoneySync(
     suspend fun deleteAll(ownerId: String) = mutex.withLock { reset.deleteAll(ownerId) }
 
     private suspend fun markRecordConflict(command: OutboxCommand) {
-        when (command.entity) {
+        val entity = command.entity.removePrefix(DELETE)
+        when (entity) {
             "account" -> dao.account(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "category" -> dao.category(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "budget" -> dao.budget(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "debt" -> dao.debt(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "card" -> dao.card(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "operation" -> dao.operation(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
-            else -> phaseFour.markConflict(command)
+            else -> phaseFour.markConflict(command.copy(entity = entity))
         }
     }
 
@@ -106,7 +115,7 @@ class MoneySync(
         recordId: String,
         keepLocal: Boolean,
     ) = mutex.withLock {
-        if (entity in setOf("recurring_template", "recurring_decision", "savings_goal", "savings_event")) {
+        if (entity in phaseFourEntities) {
             phaseFour.resolve(ownerId, entity, recordId, keepLocal)
             return@withLock
         }
@@ -223,7 +232,8 @@ class MoneySync(
         expectedRevision: Int,
     ) {
         dao.save(record)
-        dao.enqueue(MoneyRepository.command(record.ownerId, "account", record.id, expectedRevision, record.payload()))
+        val entity = commandEntity("account", record.deleted)
+        dao.enqueue(MoneyRepository.command(record.ownerId, entity, record.id, expectedRevision, record.payload()))
     }
 
     private suspend fun queueResolved(
@@ -231,7 +241,8 @@ class MoneySync(
         expectedRevision: Int,
     ) {
         dao.save(record)
-        dao.enqueue(MoneyRepository.command(record.ownerId, "category", record.id, expectedRevision, record.payload()))
+        val entity = commandEntity("category", record.deleted)
+        dao.enqueue(MoneyRepository.command(record.ownerId, entity, record.id, expectedRevision, record.payload()))
     }
 
     private suspend fun queueResolved(
@@ -247,7 +258,8 @@ class MoneySync(
         expectedRevision: Int,
     ) {
         dao.save(record)
-        dao.enqueue(MoneyRepository.command(record.ownerId, "budget", record.id, expectedRevision, record.payload()))
+        val entity = commandEntity("budget", record.deleted)
+        dao.enqueue(MoneyRepository.command(record.ownerId, entity, record.id, expectedRevision, record.payload()))
     }
 
     private suspend fun queueResolved(

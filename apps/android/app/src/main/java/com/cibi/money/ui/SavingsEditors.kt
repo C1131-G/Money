@@ -24,6 +24,7 @@ fun SavingsGoalEditor(
     ownerId: String,
     onDismiss: () -> Unit,
     onSave: (SavingsGoal) -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.targetMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "") }
@@ -41,6 +42,7 @@ fun SavingsGoalEditor(
         title = if (existing == null) "New savings goal" else "Edit savings goal",
         saveEnabled = name.trim().length in 1..80 && target != null && validDate,
         onDismiss = onDismiss,
+        onDelete = onDelete,
         onSave = {
             onSave(
                 SavingsGoal(
