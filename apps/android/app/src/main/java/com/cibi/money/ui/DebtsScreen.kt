@@ -2,26 +2,16 @@
 
 package com.cibi.money.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Category
@@ -44,46 +34,49 @@ fun DebtsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
+    onBack: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Debt?>(null) }
     var recording by remember { mutableStateOf<Debt?>(null) }
     var deleting by remember { mutableStateOf<Debt?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Debts and lending", style = MaterialTheme.typography.headlineMedium)
-            TintedButton(onClick = { creating = true }) { Text("Add") }
-        }
-        Text("Opening amounts leave your bank and cash balances unchanged.", color = Apple.colors.secondaryLabel)
-        if (debts.isEmpty()) Text("Add money you borrowed, lent, or owe on a loan.")
-        debts.filter { !it.deleted || it.pending }.forEach { debt ->
+    val shown = debts.filter { !it.deleted || it.pending }
+    Page("Debts and lending", "Borrowed, lent and loans.", onBack = onBack, onAdd = { creating = true }, addDescription = "Add debt") {
+        if (debts.isEmpty()) item { InsetGroup { NoteRow("Add money you borrowed, lent or owe on a loan.") } }
+        items(shown, key = { it.id }) { debt ->
             val remaining = outstanding(debt, operations)
             val breakdown = debtBreakdown(debt, operations)
-            Text(debt.name + " · " + debt.kind.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
-            Text("Outstanding ${formatAmountMinor(remaining)}")
-            if (debt.kind != "lent") {
-                Text("Principal ${formatAmountMinor(breakdown.principalMinor)} · Interest ${formatAmountMinor(breakdown.interestMinor)}")
-            }
-            debt.dueOn?.let { due ->
-                val label = if (remaining > 0 && due < LocalDate.now().toString()) "Overdue" else "Due"
-                Text("$label $due", color = if (label == "Overdue") Apple.colors.red else Apple.colors.secondaryLabel)
-            }
-            if (debt.pending) Text(if (debt.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
-            if (!debt.deleted) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton(onClick = { recording = debt }) { Text("Record movement") }
-                    TextButton(onClick = { editing = debt }) { Text("Edit details") }
-                    TextButton(onClick = { deleting = debt }) { Text("Delete") }
+            val overdue = debt.dueOn?.let { remaining > 0 && it < LocalDate.now().toString() } == true
+            val due = debt.dueOn?.let { " · ${if (overdue) "Overdue" else "Due"} ${readableDate(it)}" }.orEmpty()
+            InsetGroup {
+                ValueRow(
+                    debt.name,
+                    value = formatAmountMinor(remaining),
+                    detail = debt.kind.replaceFirstChar { it.uppercase() } + due,
+                    detailColor = if (overdue) Apple.colors.red else Apple.colors.secondaryLabel,
+                    chevron = !debt.deleted,
+                    onClick = if (debt.deleted) null else ({ editing = debt }),
+                )
+                if (debt.kind != "lent") {
+                    CellDivider()
+                    ValueRow("Principal", formatAmountMinor(breakdown.principalMinor))
+                    CellDivider()
+                    ValueRow("Interest", formatAmountMinor(breakdown.interestMinor))
                 }
-            }
-            if (debt.conflict) {
-                Row {
-                    TextButton(onClick = { submit { repository.resolveConflict(ownerId, "debt", debt.id, true) } }) { Text("Keep mine") }
-                    TextButton(onClick = { submit { repository.resolveConflict(ownerId, "debt", debt.id, false) } }) { Text("Use cloud") }
+                if (!debt.deleted) {
+                    CellDivider()
+                    ActionCell("Record movement", { recording = debt })
                 }
+                SyncRows(
+                    debt.pending,
+                    debt.conflict,
+                    onKeepMine = { submit { repository.resolveConflict(ownerId, "debt", debt.id, true) } },
+                    onUseCloud = { submit { repository.resolveConflict(ownerId, "debt", debt.id, false) } },
+                )
             }
-            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
         }
+        item { SectionFooter("Opening amounts leave your bank and cash balances unchanged.") }
     }
     if (creating) {
         DebtEditor(null, onDismiss = { creating = false }, onSave = { kind, name, opening, due ->
@@ -95,6 +88,9 @@ fun DebtsScreen(
         DebtEditor(debt, onDismiss = { editing = null }, onSave = { _, name, opening, due ->
             submit { repository.phaseTwo.updateDebt(debt, name, opening, due) }
             editing = null
+        }, onDelete = {
+            editing = null
+            deleting = debt
         })
     }
     recording?.let { debt ->
@@ -103,17 +99,11 @@ fun DebtsScreen(
         })
     }
     deleting?.let { debt ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Delete ${debt.name}?") },
-            text = { Text("Delete its entries first. This does not change account balances.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    submit { repository.phaseTwo.deleteDebt(debt) }
-                    deleting = null
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        ConfirmDeleteDialog(
+            "Delete ${debt.name}?",
+            "Delete its entries first. Account balances don't change.",
+            onDismiss = { deleting = null },
+            onConfirm = { submit { repository.phaseTwo.deleteDebt(debt) } },
         )
     }
 }
@@ -123,45 +113,31 @@ private fun DebtEditor(
     existing: Debt?,
     onDismiss: () -> Unit,
     onSave: (String, String, Long, String?) -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     var kind by remember(existing?.id) { mutableStateOf(existing?.kind ?: "borrowed") }
     var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
     var opening by remember(existing?.id) {
-        mutableStateOf(
-            existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00",
-        )
+        mutableStateOf(existing?.openingMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00")
     }
     var due by remember(existing?.id) { mutableStateOf(existing?.dueOn ?: "") }
     val openingMinor = parseSignedAmountMinor(opening)
-    val validDue = due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add debt or lending" else "Edit details") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (existing ==
-                    null
-                ) {
-                    ChoiceField("Type", kind, listOf("borrowed" to "Borrowed", "lent" to "Lent", "loan" to "Loan to repay")) {
-                        kind =
-                            it
-                    }
-                }
-                AppleTextField(name, { name = it }, label = { Text("Person or lender") }, singleLine = true)
-                AppleTextField(opening, { opening = it }, label = { Text("Opening outstanding (INR)") }, singleLine = true)
-                AppleTextField(due, { due = it }, label = { Text("Due date YYYY-MM-DD (optional)") }, singleLine = true)
-                if (existing != null) Text("Correct the opening amount only if setup was wrong.", color = Apple.colors.secondaryLabel)
+    EditSheet(
+        title = if (existing == null) "Add debt or lending" else "Edit details",
+        saveEnabled = name.trim().length in 1..80 && openingMinor != null && openingMinor >= 0,
+        onDismiss = onDismiss,
+        onSave = { onSave(kind, name.trim(), requireNotNull(openingMinor), due.ifBlank { null }) },
+        onDelete = onDelete,
+    ) {
+        SheetField(name, { name = it }, "Person or lender")
+        SheetField(opening, { opening = it }, "Opening outstanding (₹)", KeyboardType.Decimal)
+        InsetGroup {
+            if (existing == null) {
+                ChoiceField("Type", kind, listOf("borrowed" to "Borrowed", "lent" to "Lent", "loan" to "Loan to repay")) { kind = it }
+                CellDivider()
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled =
-                    name.trim().length in 1..80 && validDue && openingMinor != null && openingMinor >= 0,
-                onClick = {
-                    onSave(kind, name.trim(), requireNotNull(openingMinor), due.ifBlank { null })
-                },
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            DateField("Due date", due, { due = it }, clearable = true)
+        }
+        if (existing != null) SectionFooter("Change the opening amount only if setup was wrong.")
+    }
 }

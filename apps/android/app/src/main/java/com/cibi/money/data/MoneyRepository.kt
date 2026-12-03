@@ -9,6 +9,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import io.github.jan.supabase.SupabaseClient
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import java.nio.charset.StandardCharsets
 import java.time.Instant
@@ -18,12 +20,12 @@ import java.util.concurrent.TimeUnit
 
 class MoneyRepository(
     private val context: Context,
-    private val database: MoneyDatabase,
-    client: SupabaseClient,
+    internal val database: MoneyDatabase,
+    internal val client: SupabaseClient,
 ) {
     private val dao = database.money()
     val receipts = ReceiptRepository(context, database, client) { scheduleSync() }
-    val sync = MoneySync(database, client, receipts)
+    val sync = MoneySync(database, client, receipts, DataReset(context, database, client, receipts))
     val phaseTwo =
         DebtCardRepository(database) {
             scheduleSync()
@@ -36,6 +38,14 @@ class MoneyRepository(
         }
 
     fun databaseDao() = database.money()
+
+    /** Removes this account's money data from the cloud and this phone. The sign-in stays. */
+    suspend fun deleteAllData(ownerId: String) =
+        withContext(NonCancellable) {
+            sync.deleteAll(ownerId)
+            scheduleSync()
+            scheduleReminders()
+        }
 
     fun scheduleReminders() {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(

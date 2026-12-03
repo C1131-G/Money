@@ -3,16 +3,9 @@
 package com.cibi.money.ui
 
 import android.content.Intent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.FileProvider
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Receipt
@@ -28,13 +21,15 @@ fun ReceiptControls(
     val context = LocalContext.current
     val active = receipts.filter { it.operationId == operationId && it.state !in setOf("delete", "cancel") }
     Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Receipts (${active.size}/3)")
-            if (active.size < 3) TextButton(onClick = { onPick(operationId) }) { Text("Attach") }
+        if (active.size < 3) {
+            ActionCell("Attach receipt (${active.size}/3)", { onPick(operationId) })
         }
         active.forEach { receipt ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = {
+            CellDivider()
+            ValueRow(
+                receipt.fileName,
+                detail = if (receipt.state != "synced") receipt.error ?: "Waiting to upload" else "Tap to open",
+                onClick = {
                     submit {
                         val file = repository.receipts.open(receipt)
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -45,10 +40,10 @@ fun ReceiptControls(
                             },
                         )
                     }
-                }, modifier = Modifier.weight(1f)) { Text(receipt.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                TextButton(onClick = { submit { repository.receipts.delete(receipt) } }) { Text("Remove") }
-            }
-            if (receipt.state != "synced") Text(receipt.error ?: "Waiting to upload")
+                },
+            )
+            CellDivider()
+            ActionCell("Remove receipt", { submit { repository.receipts.delete(receipt) } }, destructive = true)
         }
     }
 }

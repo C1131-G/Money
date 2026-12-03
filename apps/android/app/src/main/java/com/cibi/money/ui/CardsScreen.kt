@@ -2,26 +2,16 @@
 
 package com.cibi.money.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Card
@@ -46,51 +36,51 @@ fun CardsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
+    onBack: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Card?>(null) }
     var recording by remember { mutableStateOf<Card?>(null) }
     var deleting by remember { mutableStateOf<Card?>(null) }
     val today = LocalDate.now()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Credit cards", style = MaterialTheme.typography.headlineMedium)
-            TintedButton(onClick = { creating = true }) { Text("Add") }
-        }
-        Text("Card purchases count as spending now. Paying the card only reduces what you owe.", color = Apple.colors.secondaryLabel)
-        if (cards.isEmpty()) Text("Add a card with the amount already owed today.")
-        cards.filter { !it.deleted || it.pending }.forEach { card ->
-            val owed = cardOwed(card, operations)
+    val shown = cards.filter { !it.deleted || it.pending }
+    Page("Credit cards", "What you owe on each card.", onBack = onBack, onAdd = { creating = true }, addDescription = "Add card") {
+        if (cards.isEmpty()) item { InsetGroup { NoteRow("Add a card with the amount you owe on it today.") } }
+        items(shown, key = { it.id }) { card ->
             val billed = cardBilledAmount(card, operations, today)
             val due = cardDueDate(card, today)
-            Text(card.name, style = MaterialTheme.typography.titleMedium)
-            Text("Owed ${formatAmountMinor(owed)} · Billed ${formatAmountMinor(billed)}")
-            Text("This cycle ${formatAmountMinor(cardCycleSpending(card, operations, today))}")
-            if (billed >
-                0
-            ) {
-                Text(
-                    "${if (due.isBefore(today)) "Overdue" else "Due"} $due",
-                    color = if (due.isBefore(today)) Apple.colors.red else Apple.colors.secondaryLabel,
+            val overdue = due.isBefore(today)
+            InsetGroup {
+                ValueRow(
+                    card.name,
+                    value = formatAmountMinor(cardOwed(card, operations)),
+                    detail = "Statement day ${card.statementDay} · Payment day ${card.dueDay}",
+                    chevron = !card.deleted,
+                    onClick = if (card.deleted) null else ({ editing = card }),
+                )
+                CellDivider()
+                ValueRow(
+                    "Billed",
+                    value = formatAmountMinor(billed),
+                    detail = if (billed > 0) "${if (overdue) "Overdue" else "Due"} ${readableDate(due.toString())}" else null,
+                    detailColor = if (overdue) Apple.colors.red else Apple.colors.secondaryLabel,
+                )
+                CellDivider()
+                ValueRow("This cycle", formatAmountMinor(cardCycleSpending(card, operations, today)))
+                if (!card.deleted) {
+                    CellDivider()
+                    ActionCell("Record movement", { recording = card })
+                }
+                SyncRows(
+                    card.pending,
+                    card.conflict,
+                    onKeepMine = { submit { repository.resolveConflict(ownerId, "card", card.id, true) } },
+                    onUseCloud = { submit { repository.resolveConflict(ownerId, "card", card.id, false) } },
                 )
             }
-            Text("Statement day ${card.statementDay} · Payment day ${card.dueDay}", color = Apple.colors.secondaryLabel)
-            if (card.pending) Text(if (card.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
-            if (!card.deleted) {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton(onClick = { recording = card }) { Text("Record movement") }
-                    TextButton(onClick = { editing = card }) { Text("Edit details") }
-                    TextButton(onClick = { deleting = card }) { Text("Delete") }
-                }
-            }
-            if (card.conflict) {
-                Row {
-                    TextButton(onClick = { submit { repository.resolveConflict(ownerId, "card", card.id, true) } }) { Text("Keep mine") }
-                    TextButton(onClick = { submit { repository.resolveConflict(ownerId, "card", card.id, false) } }) { Text("Use cloud") }
-                }
-            }
-            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
         }
+        item { SectionFooter("Card purchases count as spending right away. Paying the card only reduces what you owe.") }
     }
     if (creating) {
         CardEditor(null, onDismiss = { creating = false }, onSave = { name, opening, statement, due ->
@@ -102,6 +92,9 @@ fun CardsScreen(
         CardEditor(card, onDismiss = { editing = null }, onSave = { name, opening, statement, due ->
             submit { repository.phaseTwo.updateCard(card, name, opening, statement, due) }
             editing = null
+        }, onDelete = {
+            editing = null
+            deleting = card
         })
     }
     recording?.let { card ->
@@ -110,17 +103,11 @@ fun CardsScreen(
         })
     }
     deleting?.let { card ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Delete ${card.name}?") },
-            text = { Text("Delete its entries first. This does not change account balances.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    submit { repository.phaseTwo.deleteCard(card) }
-                    deleting = null
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        ConfirmDeleteDialog(
+            "Delete ${card.name}?",
+            "Delete its entries first. Account balances don't change.",
+            onDismiss = { deleting = null },
+            onConfirm = { submit { repository.phaseTwo.deleteCard(card) } },
         )
     }
 }
@@ -130,45 +117,33 @@ private fun CardEditor(
     existing: Card?,
     onDismiss: () -> Unit,
     onSave: (String, Long, Int, Int) -> Unit,
+    onDelete: (() -> Unit)? = null,
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
     var opening by remember(existing?.id) {
-        mutableStateOf(
-            existing?.openingOwedMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00",
-        )
+        mutableStateOf(existing?.openingOwedMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00")
     }
     var statement by remember(existing?.id) { mutableStateOf((existing?.statementDay ?: 5).toString()) }
     var due by remember(existing?.id) { mutableStateOf((existing?.dueDay ?: 25).toString()) }
     val openingMinor = parseSignedAmountMinor(opening)
     val statementDay = statement.toIntOrNull()
     val dueDay = due.toIntOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add credit card" else "Edit card") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppleTextField(name, { name = it }, label = { Text("Card name") }, singleLine = true)
-                AppleTextField(opening, { opening = it }, label = { Text("Opening owed (INR)") }, singleLine = true)
-                AppleTextField(statement, { statement = it }, label = { Text("Statement day (1–31)") }, singleLine = true)
-                AppleTextField(due, { due = it }, label = { Text("Payment due day (1–31)") }, singleLine = true)
-                if (existing !=
-                    null
-                ) {
-                    Text("Correct the opening amount only if setup was wrong.", color = Apple.colors.secondaryLabel)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled =
-                    name.trim().length in 1..80 &&
-                        statementDay in 1..31 &&
-                        dueDay in 1..31 &&
-                        openingMinor != null &&
-                        openingMinor >= 0,
-                onClick = { onSave(name.trim(), requireNotNull(openingMinor), requireNotNull(statementDay), requireNotNull(dueDay)) },
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    EditSheet(
+        title = if (existing == null) "Add credit card" else "Edit card",
+        saveEnabled =
+            name.trim().length in 1..80 &&
+                statementDay in 1..31 &&
+                dueDay in 1..31 &&
+                openingMinor != null &&
+                openingMinor >= 0,
+        onDismiss = onDismiss,
+        onSave = { onSave(name.trim(), requireNotNull(openingMinor), requireNotNull(statementDay), requireNotNull(dueDay)) },
+        onDelete = onDelete,
+    ) {
+        SheetField(name, { name = it }, "Card name")
+        SheetField(opening, { opening = it }, "Opening owed (₹)", KeyboardType.Decimal)
+        SheetField(statement, { statement = it }, "Statement day (1–31)", KeyboardType.Number)
+        SheetField(due, { due = it }, "Payment due day (1–31)", KeyboardType.Number)
+        if (existing != null) SectionFooter("Change the opening amount only if setup was wrong.")
+    }
 }

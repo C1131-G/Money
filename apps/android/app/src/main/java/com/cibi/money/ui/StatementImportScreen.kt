@@ -5,13 +5,8 @@ package com.cibi.money.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,7 +17,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Card
 import com.cibi.money.data.Category
@@ -48,6 +42,7 @@ fun StatementImportScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
+    onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,66 +130,49 @@ fun StatementImportScreen(
             val key = importFingerprint(candidate)
             (key in existingKeys || (selectedKeyCounts[key] ?: 0) > 1) && choices[lineNumber]?.overrideDuplicate != true
         }
-    LazyColumn(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Page("Import statement", "From a bank or card CSV.", onBack = onBack) {
         item {
-            Text("Import statement", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "The CSV stays on this phone. Map columns, classify rows, review duplicates, then save selected entries.",
-                color = Apple.colors.secondaryLabel,
-            )
-            TintedButton(onClick = { launcher.launch(arrayOf("*/*")) }) {
-                Text(
-                    if (records ==
-                        null
-                    ) {
-                        "Choose CSV"
-                    } else {
-                        "Choose another CSV"
-                    },
-                )
+            InsetGroup {
+                ActionCell(if (records == null) "Choose CSV" else "Choose another CSV", { launcher.launch(arrayOf("*/*")) })
             }
-            error?.let { Text(it, color = Apple.colors.red) }
+            SectionFooter("The CSV stays on this phone. Match its columns, check each row, then import the ones you pick.")
+            error?.let { SectionFooter(it, color = Apple.colors.red) }
         }
         if (records != null) {
             val columnOptions = headers.mapIndexed { index, header -> index.toString() to "${index + 1}: $header" }
+            val optional = listOf("-1" to "None") + columnOptions
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Column mapping", style = MaterialTheme.typography.titleMedium)
+                SectionHeader("Columns")
+                InsetGroup {
                     ChoiceField("Date", mapping.date.toString(), columnOptions) { mapping = mapping.copy(date = it.toInt()) }
+                    CellDivider()
                     ChoiceField("Description", mapping.description.toString(), columnOptions) {
-                        mapping =
-                            mapping.copy(description = it.toInt())
+                        mapping = mapping.copy(description = it.toInt())
                     }
-                    ChoiceField("Debit", mapping.debit.toString(), listOf("-1" to "None") + columnOptions) {
-                        mapping =
-                            mapping.copy(debit = it.toInt())
+                    CellDivider()
+                    ChoiceField("Debit", mapping.debit.toString(), optional) { mapping = mapping.copy(debit = it.toInt()) }
+                    CellDivider()
+                    ChoiceField("Credit", mapping.credit.toString(), optional) { mapping = mapping.copy(credit = it.toInt()) }
+                    CellDivider()
+                    ChoiceField("Balance (preview)", mapping.balance.toString(), optional) {
+                        mapping = mapping.copy(balance = it.toInt())
                     }
-                    ChoiceField("Credit", mapping.credit.toString(), listOf("-1" to "None") + columnOptions) {
-                        mapping =
-                            mapping.copy(credit = it.toInt())
-                    }
-                    ChoiceField("Balance (preview only)", mapping.balance.toString(), listOf("-1" to "None") + columnOptions) {
-                        mapping =
-                            mapping.copy(balance = it.toInt())
-                    }
+                    CellDivider()
                     ChoiceField(
                         "Date format",
                         mapping.dateFormat,
-                        listOf(
-                            "DMY" to "Day / month / year",
-                            "MDY" to "Month / day / year",
-                            "ISO" to "Year / month / day",
-                        ),
+                        listOf("DMY" to "Day / month / year", "MDY" to "Month / day / year", "ISO" to "Year / month / day"),
                     ) { mapping = mapping.copy(dateFormat = it) }
+                    CellDivider()
                     val sources =
                         accounts.filter { it.archivedAt == null }.map { "account:${it.id}" to it.name } +
                             cards.filter { !it.deleted }.map { "card:${it.id}" to "Card: ${it.name}" }
-                    ChoiceField("File default account or card", defaultSource, sources) { defaultSource = it }
-                    Text(
-                        "Preview: ${lines.take(3).joinToString(" | ") { "${it.date ?: "?"} ${it.description} ${it.amountMinor ?: "?"}" }}",
-                        color = Apple.colors.secondaryLabel,
-                    )
+                    ChoiceField("Default account", defaultSource, sources) { defaultSource = it }
                 }
+                SectionFooter(
+                    "Preview: ${lines.take(3).joinToString(" | ") { "${it.date ?: "?"} ${it.description} ${it.amountMinor ?: "?"}" }}",
+                )
+                SectionHeader("Rows")
             }
             items(lines, key = { it.lineNumber }) { line ->
                 val candidate = choices[line.lineNumber]?.let { operationForImport(ownerId, line, it) }
@@ -219,7 +197,7 @@ fun StatementImportScreen(
                 )
             }
             item {
-                TintedButton(onClick = {
+                PrimaryButton(onClick = {
                     val selected =
                         lines.mapNotNull { line ->
                             val choice = choices[line.lineNumber] ?: return@mapNotNull null
@@ -237,7 +215,9 @@ fun StatementImportScreen(
                         repository.importOperations(selected)
                         records = null
                     }
-                }, enabled = selectedCount > 0 && !blockedDuplicates) { Text("Import $selectedCount selected rows") }
+                }, enabled = selectedCount > 0 && !blockedDuplicates, modifier = Modifier.fillMaxWidth()) {
+                    Text("Import $selectedCount selected rows")
+                }
             }
         }
     }

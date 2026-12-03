@@ -4,27 +4,14 @@ package com.cibi.money.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Budget
 import com.cibi.money.data.Card
@@ -49,16 +36,17 @@ fun ReportsScreen(
     cards: List<Card>,
     operations: List<Operation>,
     onMessage: (String?) -> Unit,
+    onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var monthText by remember { mutableStateOf(YearMonth.now().toString()) }
-    var selected by remember { mutableStateOf<Set<String>?>(null) }
-    val month = runCatching { YearMonth.parse(monthText) }.getOrNull()
-    val report = month?.let { monthlyReport(it, accounts, categories, budgets, debts, cards, operations) }
+    var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var selected by remember { mutableStateOf<Pair<String, Set<String>>?>(null) }
+    val month = YearMonth.parse(monthText)
+    val report = monthlyReport(month, accounts, categories, budgets, debts, cards, operations)
     val export =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-            if (uri != null && report != null) {
+            if (uri != null) {
                 scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
@@ -67,65 +55,78 @@ fun ReportsScreen(
                         }
                         onMessage(null)
                     } catch (_: Exception) {
-                        onMessage("Could not export CSV.")
+                        onMessage("Couldn't export the CSV. Try another folder.")
                     }
                 }
             }
         }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Reports", style = MaterialTheme.typography.headlineMedium)
-        AppleTextField(monthText, {
-            monthText = it
-            selected = null
-        }, label = { Text("Month YYYY-MM") }, singleLine = true)
-        if (report == null) {
-            Text("Enter a valid calendar month.", color = Apple.colors.red)
-            return@Column
+    val select: (String, List<Operation>) -> Unit = { title, entries ->
+        selected = title to entries.map(Operation::id).toSet()
+    }
+    val income = report.entries.filter { it.kind in setOf("income", "debt_interest_received") }
+    val spending =
+        report.entries.filter {
+            it.kind in setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Monthly overview", style = MaterialTheme.typography.titleLarge)
-            TintedButton(onClick = { export.launch("cmon-${report.month}.csv") }) { Text("Export CSV") }
-        }
-        ReportRow("Income", report.incomeMinor, report.entries.filter { it.kind in setOf("income", "debt_interest_received") }) {
-            selected = it.map(Operation::id).toSet()
-        }
-        ReportRow(
-            "Spending",
-            report.expenseMinor,
-            report.entries.filter {
-                it.kind in setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
-            },
-        ) { selected = it.map(Operation::id).toSet() }
-        Text("Budget ${formatAmountMinor(report.budgetLimitMinor)} · Used ${formatAmountMinor(report.budgetSpentMinor)}")
-        Text("Budget remaining ${formatAmountMinor(report.budgetLimitMinor - report.budgetSpentMinor)}")
-        report.budgetLines.forEach { line ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        selected = line.entries.map(Operation::id).toSet()
-                    }.padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(line.label)
-                Text("${formatAmountMinor(line.spentMinor)} / ${formatAmountMinor(line.limitMinor)}")
+    Page("Reports", "One month at a time.", onBack = onBack) {
+        item {
+            MonthStepper(month) {
+                monthText = it.toString()
+                selected = null
             }
         }
-        ReportSection("Categories", report.categories) { selected = it.map(Operation::id).toSet() }
-        ReportSection("Accounts at month end", report.accountBalances) { selected = it.map(Operation::id).toSet() }
-        ReportSection("Debts at month end", report.debtBalances) { selected = it.map(Operation::id).toSet() }
-        ReportSection("Cards owed at month end", report.cardBalances) { selected = it.map(Operation::id).toSet() }
-        selected?.let { ids ->
+        item {
+            SectionHeader("Overview")
+            InsetGroup {
+                ValueRow("Income", formatAmountMinor(report.incomeMinor), chevron = true, onClick = { select("Income", income) })
+                CellDivider()
+                ValueRow("Spending", formatAmountMinor(report.expenseMinor), chevron = true, onClick = { select("Spending", spending) })
+                CellDivider()
+                ValueRow("Budget", formatAmountMinor(report.budgetLimitMinor))
+                CellDivider()
+                ValueRow("Budget used", formatAmountMinor(report.budgetSpentMinor))
+                CellDivider()
+                ValueRow("Budget remaining", formatAmountMinor(report.budgetLimitMinor - report.budgetSpentMinor))
+                CellDivider()
+                ActionCell("Export CSV", { export.launch("cmon-${report.month}.csv") })
+            }
+            SectionFooter("Tap a line with an arrow to see its entries at the bottom.")
+        }
+        if (report.budgetLines.isNotEmpty()) {
+            item {
+                SectionHeader("Budgets")
+                InsetGroup {
+                    report.budgetLines.forEachIndexed { index, line ->
+                        if (index > 0) CellDivider()
+                        ValueRow(
+                            line.label,
+                            "${formatAmountMinor(line.spentMinor)} / ${formatAmountMinor(line.limitMinor)}",
+                            chevron = true,
+                            onClick = { select(line.label, line.entries) },
+                        )
+                    }
+                }
+            }
+        }
+        item { ReportSection("Categories", report.categories, select) }
+        item { ReportSection("Accounts at month end", report.accountBalances, select) }
+        item { ReportSection("Debts at month end", report.debtBalances, select) }
+        item { ReportSection("Cards owed at month end", report.cardBalances, select) }
+        selected?.let { (title, ids) ->
             val entries = report.entries.filter { it.id in ids }
-            HorizontalDivider()
-            Text("Matching entries", style = MaterialTheme.typography.titleLarge)
-            if (entries.isEmpty()) Text("No entries in this month.")
-            entries.forEach { entry ->
-                Text("${entry.entryDate} · ${entry.kind.replace('_', ' ')} · ${formatAmountMinor(entry.amountMinor)}")
-                if (entry.note.isNotBlank()) Text(entry.note, color = Apple.colors.secondaryLabel)
+            item {
+                SectionHeader("Entries: $title")
+                InsetGroup {
+                    if (entries.isEmpty()) NoteRow("No entries in this month.")
+                    entries.forEachIndexed { index, entry ->
+                        if (index > 0) CellDivider()
+                        ValueRow(
+                            entry.kind.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                            value = formatAmountMinor(entry.amountMinor),
+                            detail = readableDate(entry.entryDate) + if (entry.note.isNotBlank()) " · ${entry.note}" else "",
+                        )
+                    }
+                }
             }
         }
     }
@@ -135,26 +136,19 @@ fun ReportsScreen(
 private fun ReportSection(
     title: String,
     lines: List<ReportLine>,
-    onSelect: (List<Operation>) -> Unit,
+    onSelect: (String, List<Operation>) -> Unit,
 ) {
     if (lines.isEmpty()) return
-    HorizontalDivider()
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    lines.forEach { line -> ReportRow(line.label, line.amountMinor, line.entries, onSelect) }
-}
-
-@Composable
-private fun ReportRow(
-    title: String,
-    amountMinor: Long,
-    entries: List<Operation>,
-    onSelect: (List<Operation>) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onSelect(entries) }.padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(title)
-        Text(formatAmountMinor(amountMinor))
+    SectionHeader(title)
+    InsetGroup {
+        lines.forEachIndexed { index, line ->
+            if (index > 0) CellDivider()
+            ValueRow(
+                line.label,
+                formatAmountMinor(line.amountMinor),
+                chevron = true,
+                onClick = { onSelect(line.label, line.entries) },
+            )
+        }
     }
 }

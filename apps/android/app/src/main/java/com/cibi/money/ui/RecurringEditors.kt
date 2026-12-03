@@ -2,20 +2,12 @@
 
 package com.cibi.money.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
 import com.cibi.money.data.Account
 import com.cibi.money.data.Card
 import com.cibi.money.data.Category
@@ -88,90 +80,87 @@ fun RecurringTemplateEditor(
             (!needsCategory(kind) || categories.any { it.id == categoryId && it.kind == categoryKind }) &&
             (!needsCard(kind) || cards.any { it.id == cardId && !it.deleted }) &&
             (!needsDebt(kind) || debts.any { it.id == debtId && !it.deleted && (kind != "debt_collection" || it.kind == "lent") })
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New recurring item" else "Edit recurring item") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppleTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                ChoiceField("Type", kind, recurringKinds) {
-                    kind = it
-                    fromId = null
-                    toId = null
-                    categoryId = null
-                    debtId = null
-                    cardId = null
-                }
-                ChoiceField(
-                    "Repeat",
+    EditSheet(
+        title = if (existing == null) "New recurring item" else "Edit recurring item",
+        saveEnabled = valid,
+        onDismiss = onDismiss,
+        onSave = {
+            onSave(
+                RecurringTemplate(
+                    existing?.id ?: UUID.randomUUID().toString(),
+                    ownerId,
+                    name.trim(),
+                    kind,
                     cadence,
-                    listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly", "yearly" to "Yearly"),
-                ) {
-                    cadence =
-                        it
-                }
-                AppleTextField(amount, { amount = it }, label = { Text("Expected amount (INR)") }, singleLine = true)
-                if (needsFrom(kind)) ChoiceField("From account", fromId, activeAccounts.map { it.id to it.name }) { fromId = it }
-                if (needsTo(kind)) ChoiceField("To account", toId, activeAccounts.map { it.id to it.name }) { toId = it }
-                if (needsCategory(kind)) {
-                    ChoiceField(
-                        "Category",
-                        categoryId,
-                        categories
-                            .filter {
-                                it.kind == categoryKind && it.archivedAt == null
-                            }.map { it.id to it.name },
-                    ) { categoryId = it }
-                }
-                if (needsCard(kind)) ChoiceField("Card", cardId, cards.filter { !it.deleted }.map { it.id to it.name }) { cardId = it }
-                if (needsDebt(kind)) {
-                    ChoiceField(
-                        "Debt",
-                        debtId,
-                        debts
-                            .filter {
-                                !it.deleted &&
-                                    (kind != "debt_collection" || it.kind == "lent")
-                            }.map { it.id to it.name },
-                    ) { debtId = it }
-                }
-                AppleTextField(start, { start = it }, label = { Text("First due date YYYY-MM-DD") }, singleLine = true)
-                AppleTextField(end, { end = it }, label = { Text("End date (optional)") }, singleLine = true)
-                AppleTextField(note, { note = it }, label = { Text("Note") })
-                Text(
-                    "Each occurrence stays pending until you confirm or skip it. Nothing is counted in advance.",
-                    color = Apple.colors.secondaryLabel,
-                )
+                    start,
+                    end.ifBlank { null },
+                    requireNotNull(amountMinor),
+                    if (needsFrom(kind)) fromId else null,
+                    if (needsTo(kind)) toId else null,
+                    if (needsCategory(kind)) categoryId else null,
+                    if (needsDebt(kind)) debtId else null,
+                    if (needsCard(kind)) cardId else null,
+                    note.trim(),
+                    existing?.archived ?: false,
+                    existing?.revision ?: 1,
+                ),
+            )
+        },
+    ) {
+        SheetField(name, { name = it }, "Name")
+        SheetField(amount, { amount = it }, "Expected amount (₹)", KeyboardType.Decimal)
+        InsetGroup {
+            ChoiceField("Type", kind, recurringKinds) {
+                kind = it
+                fromId = null
+                toId = null
+                categoryId = null
+                debtId = null
+                cardId = null
             }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                onSave(
-                    RecurringTemplate(
-                        existing?.id ?: UUID.randomUUID().toString(),
-                        ownerId,
-                        name.trim(),
-                        kind,
-                        cadence,
-                        start,
-                        end.ifBlank {
-                            null
-                        },
-                        requireNotNull(amountMinor),
-                        if (needsFrom(kind)) fromId else null,
-                        if (needsTo(kind)) toId else null,
-                        if (needsCategory(kind)) categoryId else null,
-                        if (needsDebt(kind)) debtId else null,
-                        if (needsCard(kind)) cardId else null,
-                        note.trim(),
-                        existing?.archived ?: false,
-                        existing?.revision ?: 1,
-                    ),
-                )
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            CellDivider()
+            ChoiceField(
+                "Repeat",
+                cadence,
+                listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly", "yearly" to "Yearly"),
+            ) { cadence = it }
+            if (needsFrom(kind)) {
+                CellDivider()
+                ChoiceField("From account", fromId, activeAccounts.map { it.id to it.name }) { fromId = it }
+            }
+            if (needsTo(kind)) {
+                CellDivider()
+                ChoiceField("To account", toId, activeAccounts.map { it.id to it.name }) { toId = it }
+            }
+            if (needsCategory(kind)) {
+                CellDivider()
+                ChoiceField(
+                    "Category",
+                    categoryId,
+                    categories.filter { it.kind == categoryKind && it.archivedAt == null }.map { it.id to it.name },
+                ) { categoryId = it }
+            }
+            if (needsCard(kind)) {
+                CellDivider()
+                ChoiceField("Card", cardId, cards.filter { !it.deleted }.map { it.id to it.name }) { cardId = it }
+            }
+            if (needsDebt(kind)) {
+                CellDivider()
+                ChoiceField(
+                    "Debt",
+                    debtId,
+                    debts.filter { !it.deleted && (kind != "debt_collection" || it.kind == "lent") }.map { it.id to it.name },
+                ) { debtId = it }
+            }
+        }
+        InsetGroup {
+            DateField("First due date", start, { start = it })
+            CellDivider()
+            DateField("End date", end, { end = it }, clearable = true)
+        }
+        SheetField(note, { note = it }, "Note", singleLine = false)
+        SectionFooter("Each date stays pending until you confirm or skip it. Nothing is counted in advance.")
+    }
 }
 
 @Composable
@@ -203,56 +192,43 @@ fun RecurringConfirmEditor(
                 !needsCategory(initial.kind) ||
                     categories.any { it.id == categoryId && it.kind == categoryKind }
             )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Confirm actual entry") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppleTextField(amount, { amount = it }, label = { Text("Actual amount (INR)") }, singleLine = true)
-                if (needsFrom(initial.kind)) {
-                    ChoiceField(
-                        "From account",
-                        fromId,
-                        accounts.filter { it.archivedAt == null }.map {
-                            it.id to
-                                it.name
-                        },
-                    ) { fromId = it }
-                }
-                if (needsTo(initial.kind)) {
-                    ChoiceField("To account", toId, accounts.filter { it.archivedAt == null }.map { it.id to it.name }) {
-                        toId =
-                            it
-                    }
-                }
-                if (needsCategory(initial.kind)) {
-                    ChoiceField(
-                        "Category",
-                        categoryId,
-                        categories
-                            .filter {
-                                it.kind == categoryKind
-                            }.map { it.id to it.name },
-                    ) { categoryId = it }
-                }
-                AppleTextField(date, { date = it }, label = { Text("Actual date YYYY-MM-DD") }, singleLine = true)
-                AppleTextField(note, { note = it }, label = { Text("Note") })
+    EditSheet(
+        title = "Confirm entry",
+        saveEnabled = valid,
+        onDismiss = onDismiss,
+        onSave = {
+            onSave(
+                initial.copy(
+                    amountMinor = requireNotNull(amountMinor),
+                    entryDate = date,
+                    fromAccountId = fromId,
+                    toAccountId = toId,
+                    categoryId = categoryId,
+                    note = note.trim(),
+                ),
+            )
+        },
+    ) {
+        SheetField(amount, { amount = it }, "Actual amount (₹)", KeyboardType.Decimal)
+        InsetGroup {
+            DateField("Actual date", date, { date = it })
+            if (needsFrom(initial.kind)) {
+                CellDivider()
+                ChoiceField("From account", fromId, accounts.filter { it.archivedAt == null }.map { it.id to it.name }) { fromId = it }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                onSave(
-                    initial.copy(
-                        amountMinor = requireNotNull(amountMinor),
-                        entryDate = date,
-                        fromAccountId = fromId,
-                        toAccountId = toId,
-                        categoryId = categoryId,
-                        note = note.trim(),
-                    ),
-                )
-            }) { Text("Confirm") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            if (needsTo(initial.kind)) {
+                CellDivider()
+                ChoiceField("To account", toId, accounts.filter { it.archivedAt == null }.map { it.id to it.name }) { toId = it }
+            }
+            if (needsCategory(initial.kind)) {
+                CellDivider()
+                ChoiceField(
+                    "Category",
+                    categoryId,
+                    categories.filter { it.kind == categoryKind }.map { it.id to it.name },
+                ) { categoryId = it }
+            }
+        }
+        SheetField(note, { note = it }, "Note", singleLine = false)
+    }
 }

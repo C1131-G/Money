@@ -1,9 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Cmon mark for in-app use (sign-in screen), drawn on the gradient tile. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="64dp" android:height="64dp"
-    android:viewportWidth="64" android:viewportHeight="64">
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round" android:strokeWidth="6"
-        android:pathData="M42,42 A16,16 0 1,1 42,22" />
-    <path android:fillColor="#FF30D158"
-        android:pathData="M48,32m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="7.27"
+        android:pathData="M41.75,42.28 A16,16 0 1,1 41.75,21.72" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.27"
+        android:pathData="M24.77,24.36 L34.23,24.36 M24.77,29.09 L34.23,29.09" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.27"
+        android:pathData="M24.77,24.36 L27.32,24.36 C33.14,24.36 33.14,33.82 27.32,33.82 L24.77,33.82 L31.32,40" />
+    <path
+        android:fillColor="#FF30D158"
+        android:pathData="M46.95,32m-4.36,0a4.36,4.36 0,1 1,8.73 0a4.36,4.36 0,1 1,-8.73 0" />
 </vector>

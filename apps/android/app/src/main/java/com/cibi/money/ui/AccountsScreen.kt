@@ -2,19 +2,9 @@
 
 package com.cibi.money.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,40 +27,38 @@ fun AccountsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
+    onBack: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Account?>(null) }
     var reconciling by remember { mutableStateOf<Account?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Accounts", style = MaterialTheme.typography.headlineMedium)
-            TintedButton(onClick = { creating = true }) { Text("Add") }
+    Page("Accounts", "Bank, cash and wallets.", onBack = onBack, onAdd = { creating = true }, addDescription = "Add account") {
+        if (accounts.isEmpty()) {
+            item { InsetGroup { NoteRow("Add a bank, cash or wallet account with its actual balance today.") } }
         }
-        if (accounts.isEmpty()) Text("Create a bank, cash, or wallet account. Enter its actual balance today.")
-        accounts.forEach { account ->
-            Text(account.name + " · " + account.kind.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
-            Text(formatAmountMinor(balance(account, operations)))
-            if (account.archivedAt != null) Text("Archived", color = Apple.colors.secondaryLabel)
-            if (account.pending) {
-                Text(
-                    if (account.conflict) "Sync conflict" else "Pending sync",
-                    color = if (account.conflict) Apple.colors.red else Apple.colors.secondaryLabel,
+        items(accounts, key = { it.id }) { account ->
+            InsetGroup {
+                ValueRow(
+                    account.name,
+                    value = formatAmountMinor(balance(account, operations)),
+                    detail =
+                        account.kind.replaceFirstChar { it.uppercase() } +
+                            if (account.archivedAt != null) " · Archived" else "",
+                    chevron = true,
+                    onClick = { editing = account },
+                )
+                if (account.archivedAt == null) {
+                    CellDivider()
+                    ActionCell("Reconcile balance", { reconciling = account })
+                }
+                SyncRows(
+                    account.pending,
+                    account.conflict,
+                    onKeepMine = { submit { repository.resolveConflict(ownerId, "account", account.id, true) } },
+                    onUseCloud = { submit { repository.resolveConflict(ownerId, "account", account.id, false) } },
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { editing = account }) { Text("Edit") }
-                if (account.archivedAt == null) TextButton(onClick = { reconciling = account }) { Text("Reconcile") }
-            }
-            if (account.conflict) {
-                Row {
-                    TextButton(
-                        onClick = { submit { repository.resolveConflict(ownerId, "account", account.id, true) } },
-                    ) { Text("Keep mine") }
-                    TextButton(
-                        onClick = { submit { repository.resolveConflict(ownerId, "account", account.id, false) } },
-                    ) { Text("Use cloud") }
-                }
-            }
+            Spacer(Modifier.height(12.dp))
         }
     }
     if (creating) {
@@ -87,7 +75,7 @@ fun AccountsScreen(
         })
     }
     reconciling?.let { account ->
-        ReconcileDialog(account, balance(account, operations), onDismiss = { reconciling = null }, onSave = { actual, reason ->
+        ReconcileSheet(account, balance(account, operations), onDismiss = { reconciling = null }, onSave = { actual, reason ->
             submit { repository.reconcile(ownerId, account.id, actual, reason) }
         })
     }
@@ -104,49 +92,34 @@ private fun AccountEditor(
     var kind by remember(existing?.id) { mutableStateOf(existing?.kind ?: "bank") }
     var opening by remember(existing?.id) { mutableStateOf("0.00") }
     val openingMinor = parseSignedAmountMinor(opening)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add account" else "Edit account") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppleTextField(name, { name = it }, label = { Text("Account name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (existing == null) {
-                    ChoiceField("Account type", kind, listOf("bank" to "Bank", "cash" to "Cash", "wallet" to "Wallet")) { kind = it }
-                    AppleTextField(
-                        opening,
-                        {
-                            opening = it
-                        },
-                        label = {
-                            Text("Today's balance (INR)")
-                        },
-                        keyboardOptions =
-                            KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                            ),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Text("Opening balance is fixed. Use Reconcile to correct the current balance.", color = Apple.colors.secondaryLabel)
-                }
+    EditSheet(
+        title = if (existing == null) "Add account" else "Edit account",
+        saveEnabled = name.trim().length in 1..80 && (existing != null || openingMinor != null),
+        onDismiss = onDismiss,
+        onSave = {
+            onSave(name.trim(), kind, openingMinor ?: 0)
+            onDismiss()
+        },
+    ) {
+        SheetField(name, { name = it }, "Account name")
+        if (existing == null) {
+            InsetGroup {
+                ChoiceField("Account type", kind, listOf("bank" to "Bank", "cash" to "Cash", "wallet" to "Wallet")) { kind = it }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = name.trim().length in 1..80 && (existing != null || openingMinor != null), onClick = {
-                onSave(name.trim(), kind, openingMinor ?: 0)
-                onDismiss()
-            }) { Text("Save") }
-        },
-        dismissButton = {
-            if (onArchive != null) TextButton(onClick = onArchive) { Text(if (existing?.archivedAt == null) "Archive" else "Restore") }
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+            SheetField(opening, { opening = it }, "Today's balance (₹)", KeyboardType.Decimal)
+        } else {
+            SectionFooter("The opening balance is fixed. Use Reconcile to correct the current balance.")
+        }
+        if (onArchive != null) {
+            InsetGroup {
+                ActionCell(if (existing?.archivedAt == null) "Archive account" else "Restore account", onArchive)
+            }
+        }
+    }
 }
 
 @Composable
-private fun ReconcileDialog(
+private fun ReconcileSheet(
     account: Account,
     current: Long,
     onDismiss: () -> Unit,
@@ -155,36 +128,18 @@ private fun ReconcileDialog(
     var actual by remember(account.id) { mutableStateOf("") }
     var reason by remember(account.id) { mutableStateOf("") }
     val actualMinor = parseSignedAmountMinor(actual)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Reconcile ${account.name}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Recorded balance: ${formatAmountMinor(current)}")
-                AppleTextField(
-                    actual,
-                    {
-                        actual = it
-                    },
-                    label = {
-                        Text("Actual balance (INR)")
-                    },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                        ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                AppleTextField(reason, { reason = it }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth())
-            }
+    EditSheet(
+        title = "Reconcile ${account.name}",
+        saveEnabled = actualMinor != null,
+        onDismiss = onDismiss,
+        onSave = {
+            onSave(requireNotNull(actualMinor), reason)
+            onDismiss()
         },
-        confirmButton = {
-            TextButton(enabled = actualMinor != null, onClick = {
-                onSave(requireNotNull(actualMinor), reason)
-                onDismiss()
-            }) { Text("Save adjustment") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    ) {
+        InsetGroup { ValueRow("Recorded balance", formatAmountMinor(current)) }
+        SheetField(actual, { actual = it }, "Actual balance (₹)", KeyboardType.Decimal)
+        SheetField(reason, { reason = it }, "Reason (optional)", singleLine = false)
+        SectionFooter("Saving records the difference as an adjustment.")
+    }
 }

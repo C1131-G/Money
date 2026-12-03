@@ -2,18 +2,9 @@
 
 package com.cibi.money.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,101 +33,84 @@ fun SavingsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
+    onBack: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SavingsGoal?>(null) }
     var moving by remember { mutableStateOf<SavingsGoal?>(null) }
-    LazyColumn(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Savings goals", style = MaterialTheme.typography.headlineMedium)
-                TintedButton(onClick = { creating = true }) { Text("Add") }
-            }
-            Text(
-                "Set money aside within bank, cash, or wallet accounts without changing their balances.",
-                color = Apple.colors.secondaryLabel,
-            )
+    Page("Savings goals", "Money set aside inside your accounts.", onBack = onBack, onAdd = { creating = true }) {
+        if (goals.isEmpty()) {
+            item { InsetGroup { NoteRow("Create a goal, then set money aside from one or more accounts.") } }
         }
-        if (goals.isEmpty()) item { Text("Create a goal, then set aside money from one or more accounts.") }
         items(goals, key = { it.id }) { goal ->
-            Column {
-                val saved = savedForGoal(goal.id, events)
-                Text(goal.name, style = MaterialTheme.typography.titleMedium)
-                Text("${formatAmountMinor(saved)} of ${formatAmountMinor(goal.targetMinor)}")
-                Text(
-                    "${goalStatus(
-                        goal,
-                        events,
-                        LocalDate.now(),
-                    )}${goal.targetOn?.let { " · Target $it" } ?: ""}${if (goal.archived) " · Archived" else ""}",
-                    color = Apple.colors.secondaryLabel,
+            InsetGroup {
+                ValueRow(
+                    goal.name,
+                    value = "${formatAmountMinor(savedForGoal(goal.id, events))} of ${formatAmountMinor(goal.targetMinor)}",
+                    detail =
+                        goalStatus(goal, events, LocalDate.now()) +
+                            (goal.targetOn?.let { " · Target ${readableDate(it)}" } ?: "") +
+                            if (goal.archived) " · Archived" else "",
+                    chevron = !goal.archived,
+                    onClick = if (goal.archived) null else ({ editing = goal }),
                 )
-                if (goal.pending) Text(if (goal.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
-                if (!goal.archived) {
-                    Row {
-                        TextButton(onClick = { moving = goal }) { Text("Set aside / release") }
-                        TextButton(onClick = { editing = goal }) { Text("Edit") }
-                        TextButton(onClick = { submit { repository.phaseFour.saveGoal(goal.copy(archived = true)) } }) { Text("Archive") }
-                    }
-                } else {
-                    Row {
-                        TextButton(onClick = { moving = goal }) { Text("Release earmark") }
-                        TextButton(onClick = { submit { repository.phaseFour.saveGoal(goal.copy(archived = false)) } }) { Text("Restore") }
-                    }
-                }
-                if (goal.conflict) {
-                    Row {
-                        TextButton(
-                            onClick = { submit { repository.resolveConflict(ownerId, "savings_goal", goal.id, true) } },
-                        ) { Text("Keep mine") }
-                        TextButton(
-                            onClick = { submit { repository.resolveConflict(ownerId, "savings_goal", goal.id, false) } },
-                        ) { Text("Use cloud") }
-                    }
-                }
-                HorizontalDivider()
-            }
-        }
-        item { Text("Account earmarks", style = MaterialTheme.typography.titleMedium) }
-        items(accounts, key = { it.id }) { account ->
-            val earmarked = earmarkedInAccount(account.id, events)
-            val available = unearmarked(account, operations, events)
-            Column {
-                Text("${account.name} · Set aside ${formatAmountMinor(earmarked)}")
-                Text(
-                    if (available <
-                        0
-                    ) {
-                        "Over-allocated by ${formatAmountMinor(-available)} — adjust your goals"
-                    } else {
-                        "Unearmarked ${formatAmountMinor(available)}"
-                    },
-                    color =
-                        if (available <
-                            0
-                        ) {
-                            Apple.colors.red
-                        } else {
-                            Apple.colors.secondaryLabel
-                        },
+                CellDivider()
+                ActionCell(if (goal.archived) "Release money" else "Set aside or release", { moving = goal })
+                CellDivider()
+                ActionCell(if (goal.archived) "Restore goal" else "Archive goal", {
+                    submit { repository.phaseFour.saveGoal(goal.copy(archived = !goal.archived)) }
+                })
+                SyncRows(
+                    goal.pending,
+                    goal.conflict,
+                    onKeepMine = { submit { repository.resolveConflict(ownerId, "savings_goal", goal.id, true) } },
+                    onUseCloud = { submit { repository.resolveConflict(ownerId, "savings_goal", goal.id, false) } },
                 )
             }
+            Spacer(Modifier.height(12.dp))
         }
-        item { Text("History", style = MaterialTheme.typography.titleMedium) }
-        items(events, key = { it.id }) { event ->
-            val goal = goals.firstOrNull { it.id == event.goalId }?.name ?: "Goal"
-            val account = accounts.firstOrNull { it.id == event.accountId }?.name ?: "Account"
-            Column {
-                Text("${event.entryDate} · $goal · $account · ${formatAmountMinor(event.amountMinor)}")
-                if (event.note.isNotBlank()) Text(event.note, color = Apple.colors.secondaryLabel)
-                if (event.pending) Text(if (event.conflict) "Sync conflict" else "Pending sync", color = Apple.colors.secondaryLabel)
-                if (event.conflict) {
-                    Row {
-                        TextButton(
-                            onClick = { submit { repository.resolveConflict(ownerId, "savings_event", event.id, false) } },
-                        ) { Text("Use cloud, then correct") }
+        if (accounts.isNotEmpty()) {
+            item {
+                SectionHeader("Set aside by account")
+                InsetGroup {
+                    accounts.forEachIndexed { index, account ->
+                        val available = unearmarked(account, operations, events)
+                        if (index > 0) CellDivider()
+                        ValueRow(
+                            account.name,
+                            value = formatAmountMinor(earmarkedInAccount(account.id, events)),
+                            detail =
+                                if (available < 0) {
+                                    "Over by ${formatAmountMinor(-available)}. Release some from a goal."
+                                } else {
+                                    "${formatAmountMinor(available)} free"
+                                },
+                            detailColor = if (available < 0) Apple.colors.red else Apple.colors.secondaryLabel,
+                        )
                     }
                 }
+            }
+        }
+        if (events.isNotEmpty()) {
+            item { SectionHeader("History") }
+            items(events, key = { it.id }) { event ->
+                val goal = goals.firstOrNull { it.id == event.goalId }?.name ?: "Goal"
+                val account = accounts.firstOrNull { it.id == event.accountId }?.name ?: "Account"
+                InsetGroup {
+                    ValueRow(
+                        "$goal · $account",
+                        value = formatAmountMinor(event.amountMinor),
+                        detail = readableDate(event.entryDate) + if (event.note.isNotBlank()) " · ${event.note}" else "",
+                    )
+                    SyncRows(
+                        event.pending,
+                        event.conflict,
+                        onKeepMine = null,
+                        onUseCloud = { submit { repository.resolveConflict(ownerId, "savings_event", event.id, false) } },
+                        useCloudLabel = "Use cloud, then correct",
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

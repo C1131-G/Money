@@ -49,6 +49,12 @@ Savings goals have a target amount, optional target date, progress status, and d
 
 The Phase 4 backend uses new `money_recurring_*` and `money_savings_*` tables and an authenticated Cmon function. It does not alter Task or Reminder tables or their data.
 
+## Your data: export, import, and delete
+
+Settings can export this phone's records, unsynced changes included, as a JSON file. **Import data** adds the records in such a file that the account does not have yet and leaves existing ones unchanged. It needs a connection. Receipt files are in neither.
+
+**Delete all Cmon data** removes the signed-in user's `money_*` rows and receipt files, then clears this phone. Other phones clear their copy, unsynced changes included, the next time they sync; app versions older than this feature do not. The sign-in account and Task data stay. It needs `supabase/migrations/20261205000000_money_delete_my_data.sql` applied to the project; until then the app says delete is not set up.
+
 ## CI and release
 
 GitHub Actions runs formatting, Android Lint, unit tests, a debug build, and an emulator storage test on pushes and pull requests. On `main`, it also builds a signed APK and publishes the versioned APK to a GitHub release. Configure repository variables `MONEY_SUPABASE_URL` and `MONEY_SUPABASE_PUBLISHABLE_KEY`, and secrets `MONEY_RELEASE_KEYSTORE_BASE64`, `MONEY_RELEASE_STORE_PASSWORD`, `MONEY_RELEASE_KEY_ALIAS`, and `MONEY_RELEASE_KEY_PASSWORD`. Never commit signing material.

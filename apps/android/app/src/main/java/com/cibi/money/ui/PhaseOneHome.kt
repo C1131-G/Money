@@ -2,35 +2,35 @@
 
 package com.cibi.money.ui
 
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Card
@@ -46,6 +46,14 @@ import com.cibi.money.data.totalIncome
 import com.cibi.money.data.totalSpent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+/** Pages reached from the Money tab, in the groups they are listed under. */
+private val moneySections =
+    listOf(
+        "Where it is" to listOf("Accounts", "Credit cards", "Debts and lending"),
+        "Plan ahead" to listOf("Budgets", "Savings goals", "Recurring bills"),
+        "Records" to listOf("Reports", "Import statement", "Categories"),
+    )
 
 @Composable
 fun PhaseOneHome(
@@ -70,64 +78,86 @@ fun PhaseOneHome(
     val savingsGoals by remember(ownerId) { repository.phaseFour.goals(ownerId) }.collectAsState(emptyList())
     val savingsEvents by remember(ownerId) { repository.phaseFour.events(ownerId) }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf("Home") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var section by rememberSaveable { mutableStateOf<String?>(null) }
+    val stateHolder = rememberSaveableStateHolder()
     val submit: (suspend () -> Unit) -> Unit = { action -> submit(scope, onMessage, action) }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                "Home",
-                "Entries",
-                "Recurring",
-                "Import",
-                "Goals",
-                "Reports",
-                "Debts",
-                "Cards",
-                "Budgets",
-                "Accounts",
-                "Categories",
-                "Settings",
-            ).forEach { title ->
-                FilterChip(selected = tab == title, onClick = { tab = title }, label = { Text(title) })
+    val tabs = listOf("Home", "Entries", "Money", "Settings")
+    val icons =
+        listOf(
+            Icons.Rounded.Home,
+            Icons.AutoMirrored.Rounded.ReceiptLong,
+            Icons.Rounded.AccountBalanceWallet,
+            Icons.Rounded.Settings,
+        )
+    val back = { section = null }
+    BackHandler(enabled = tab != 0 || section != null) {
+        if (tab == 2 && section != null) section = null else tab = 0
+    }
+    Scaffold { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            CompositionLocalProvider(LocalBottomBarInset provides 84.dp, LocalPageMessage provides message) {
+                stateHolder.SaveableStateProvider("$tab:${if (tab == 2) section else null}") {
+                    when (tab) {
+                        0 ->
+                            OverviewScreen(accounts, debts, cards, operations, legacy, onAdd = { tab = 1 }, onAccounts = {
+                                tab = 2
+                                section = "Accounts"
+                            })
+                        1 -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
+                        2 ->
+                            when (section) {
+                                "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit, back)
+                                "Credit cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit, back)
+                                "Debts and lending" ->
+                                    DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit, back)
+                                "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit, back)
+                                "Savings goals" ->
+                                    SavingsScreen(
+                                        ownerId,
+                                        savingsGoals,
+                                        savingsEvents,
+                                        accounts,
+                                        operations,
+                                        repository,
+                                        submit,
+                                        back,
+                                    )
+                                "Recurring bills" ->
+                                    RecurringScreen(
+                                        ownerId,
+                                        recurringTemplates,
+                                        recurringDecisions,
+                                        accounts,
+                                        categories,
+                                        debts,
+                                        cards,
+                                        repository,
+                                        submit,
+                                        back,
+                                    )
+                                "Reports" ->
+                                    ReportsScreen(accounts, categories, budgets, debts, cards, operations, onMessage, back)
+                                "Import statement" ->
+                                    StatementImportScreen(ownerId, accounts, cards, categories, operations, repository, submit, back)
+                                "Categories" -> CategoriesScreen(ownerId, categories, repository, submit, back)
+                                else -> MoneyHub(onOpen = { section = it })
+                            }
+                        else -> SettingsScreen(ownerId, repository, busy, lockEnabled, onSignOut, onLockChanged, onMessage)
+                    }
+                }
             }
-        }
-        if (message != null) Text(message, color = Apple.colors.red, modifier = Modifier.padding(horizontal = 24.dp))
-        when (tab) {
-            "Home" ->
-                OverviewScreen(accounts, debts, cards, operations, legacy, onAdd = { tab = "Entries" }, onAccounts = {
-                    tab =
-                        "Accounts"
-                })
-            "Entries" -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
-            "Recurring" ->
-                RecurringScreen(
-                    ownerId,
-                    recurringTemplates,
-                    recurringDecisions,
-                    accounts,
-                    categories,
-                    debts,
-                    cards,
-                    repository,
-                    submit,
-                )
-            "Import" -> StatementImportScreen(ownerId, accounts, cards, categories, operations, repository, submit)
-            "Goals" -> SavingsScreen(ownerId, savingsGoals, savingsEvents, accounts, operations, repository, submit)
-            "Reports" -> ReportsScreen(accounts, categories, budgets, debts, cards, operations, onMessage)
-            "Debts" -> DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit)
-            "Cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit)
-            "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit)
-            "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit)
-            "Categories" -> CategoriesScreen(ownerId, categories, repository, submit)
-            else ->
-                SettingsScreen(ownerId, repository, busy, lockEnabled, onSignOut, onLockChanged, onRefresh = {
-                    repository.scheduleSync(androidx.work.ExistingWorkPolicy.KEEP)
-                    onMessage("Sync requested. Pending changes will upload when connected.")
-                })
+            GlassTabBar(
+                titles = tabs,
+                icons = icons,
+                selected = tab,
+                onSelect = {
+                    // Tapping the open Money tab again returns to its list.
+                    if (it == tab) section = null
+                    tab = it
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth(),
+            )
         }
     }
 }
@@ -142,7 +172,24 @@ private fun submit(
             action()
             onMessage(null)
         } catch (error: Exception) {
-            onMessage(error.message ?: "Could not save the change.")
+            onMessage(error.message ?: "Couldn't save the change. Try again.")
+        }
+    }
+}
+
+@Composable
+private fun MoneyHub(onOpen: (String) -> Unit) {
+    Page("Money", "Accounts, plans and records.") {
+        moneySections.forEach { (title, pages) ->
+            item {
+                SectionHeader(title)
+                InsetGroup {
+                    pages.forEachIndexed { index, page ->
+                        if (index > 0) CellDivider()
+                        ValueRow(page, chevron = true, onClick = { onOpen(page) })
+                    }
+                }
+            }
         }
     }
 }
@@ -157,102 +204,59 @@ private fun OverviewScreen(
     onAdd: () -> Unit,
     onAccounts: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Cmon", style = MaterialTheme.typography.headlineLarge)
-        Text("Available across accounts", color = Apple.colors.secondaryLabel)
-        Text(
-            formatAmountMinor(
-                accounts.sumOf { balance(it, operations) },
-            ),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Text("Income ${formatAmountMinor(totalIncome(operations))}  ·  Spent ${formatAmountMinor(totalSpent(operations))}")
-        Text(
-            "You owe ${formatAmountMinor(
-                debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } +
-                    cards.filter { !it.deleted }.sumOf { cardOwed(it, operations) },
-            )}",
-        )
-        Text("Owed to you ${formatAmountMinor(debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) })}")
-        Spacer(Modifier.height(8.dp))
-        if (accounts.isEmpty()) {
-            Text("Add a bank, cash, or wallet account with its current balance to start tracking.")
-            PrimaryButton(onClick = onAccounts) { Text("Add account") }
-        } else {
-            PrimaryButton(onClick = onAdd) { Text("Record money movement") }
-            accounts.filter { it.archivedAt == null }.forEach { account ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(account.name)
-                    Text(formatAmountMinor(balance(account, operations)))
+    val youOwe =
+        debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } +
+            cards.filter { !it.deleted }.sumOf { cardOwed(it, operations) }
+    val owedToYou = debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) }
+    val open = accounts.filter { it.archivedAt == null }
+    val conflicts =
+        operations.any { it.conflict } || accounts.any { it.conflict } || debts.any { it.conflict } || cards.any { it.conflict }
+    Page("Cmon", "Your money today.") {
+        item {
+            InsetGroup {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Available across accounts", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
+                    Text(
+                        formatAmountMinor(accounts.sumOf { balance(it, operations) }),
+                        style = MaterialTheme.typography.displaySmall,
+                    )
+                }
+                CellDivider()
+                ValueRow("Income", formatAmountMinor(totalIncome(operations)))
+                CellDivider()
+                ValueRow("Spent", formatAmountMinor(totalSpent(operations)))
+                CellDivider()
+                ValueRow("You owe", formatAmountMinor(youOwe))
+                CellDivider()
+                ValueRow("Owed to you", formatAmountMinor(owedToYou))
+            }
+        }
+        item {
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton(onClick = if (accounts.isEmpty()) onAccounts else onAdd, modifier = Modifier.fillMaxWidth()) {
+                Text(if (accounts.isEmpty()) "Add account" else "Record money movement")
+            }
+            if (accounts.isEmpty()) {
+                SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
+            }
+        }
+        if (open.isNotEmpty()) {
+            item {
+                SectionHeader("Accounts")
+                InsetGroup {
+                    open.forEachIndexed { index, account ->
+                        if (index > 0) CellDivider()
+                        ValueRow(account.name, formatAmountMinor(balance(account, operations)))
+                    }
                 }
             }
         }
-        if (legacy.isNotEmpty()) {
-            Text(
-                "${legacy.size} earlier entries are preserved as history. They do not change today's opening balances.",
-                color = Apple.colors.secondaryLabel,
-            )
-        }
-        if (operations.any { it.pending }) Text("Some changes are waiting to sync.", color = Apple.colors.secondaryLabel)
-        if (operations.any { it.conflict } ||
-            accounts.any { it.conflict } ||
-            debts.any { it.conflict } ||
-            cards.any { it.conflict }
-        ) {
-            Text("Review sync conflicts in the affected tab.", color = Apple.colors.red)
-        }
-    }
-}
-
-@Composable
-private fun SettingsScreen(
-    ownerId: String,
-    repository: MoneyRepository,
-    busy: Boolean,
-    lockEnabled: Boolean,
-    onSignOut: () -> Unit,
-    onLockChanged: (Boolean) -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val context = LocalContext.current
-    val preferences = remember { context.getSharedPreferences("cmon-reminders", Context.MODE_PRIVATE) }
-    var reminderDays by remember(ownerId) { mutableStateOf(preferences.getInt("days:$ownerId", 3).toString()) }
-    var notificationsAllowed by remember {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < 33 ||
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-        )
-    }
-    val requestNotifications =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            notificationsAllowed = granted
-            if (granted) repository.scheduleReminders()
-        }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        TintedButton(onClick = { onLockChanged(!lockEnabled) }) { Text(if (lockEnabled) "Turn off app lock" else "Turn on app lock") }
-        Text("When enabled, Cmon asks for your phone lock after five minutes away.", color = Apple.colors.secondaryLabel)
-        ChoiceField(
-            "Due reminders",
-            reminderDays,
-            listOf("-1" to "Off", "1" to "1 day and due date", "3" to "3 days and due date", "7" to "7 days and due date"),
-        ) { selected ->
-            reminderDays = selected
-            preferences.edit().putInt("days:$ownerId", selected.toInt()).apply()
-            if (selected != "-1" &&
-                Build.VERSION.SDK_INT >= 33 &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                repository.scheduleReminders()
+        item {
+            if (conflicts) SectionFooter("Some changes conflict. Open the affected page to choose a version.", color = Apple.colors.red)
+            if (operations.any { it.pending }) SectionFooter("Some changes are waiting to sync.")
+            if (legacy.isNotEmpty()) {
+                SectionFooter("${legacy.size} earlier entries are kept as history. They don't change today's opening balances.")
             }
         }
-        if (reminderDays != "-1" && !notificationsAllowed) {
-            Text("Allow notifications to receive due reminders.", color = Apple.colors.secondaryLabel)
-            TintedButton(onClick = { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow reminders") }
-        }
-        TintedButton(onClick = onRefresh) { Text("Sync now") }
-        PrimaryButton(onClick = onSignOut, enabled = !busy) { Text("Sign out") }
     }
 }

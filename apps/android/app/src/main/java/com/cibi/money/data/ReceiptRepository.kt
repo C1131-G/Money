@@ -78,6 +78,13 @@ class ReceiptRepository(
         }
     }
 
+    /** Removes every receipt file this account has stored, for "Delete all data". */
+    suspend fun deleteAllFiles(ownerId: String) {
+        val uploaded = client.moneyRows<RemoteReceipt>("money_receipts", ownerId).map { it.storagePath }
+        val local = dao.pendingReceipts(ownerId).map { it.storagePath }
+        (uploaded + local).distinct().forEach { bucket.delete(it) }
+    }
+
     suspend fun sync(ownerId: String) {
         pull(ownerId)
         dao.pendingReceipts(ownerId).forEach { receipt ->

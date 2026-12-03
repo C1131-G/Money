@@ -13,6 +13,7 @@ class MoneySync(
     private val database: MoneyDatabase,
     private val client: SupabaseClient,
     private val receipts: ReceiptRepository,
+    private val reset: DataReset,
 ) {
     private val mutex = Mutex()
     private val dao get() = database.money()
@@ -20,6 +21,7 @@ class MoneySync(
 
     suspend fun run(ownerId: String) =
         mutex.withLock {
+            reset.applyRemote(ownerId)
             client.postgrest.rpc("money_seed_categories")
             pull(ownerId)
             val blocked = mutableSetOf<String>()
@@ -49,7 +51,9 @@ class MoneySync(
                     )
                     database.withTransaction { dao.removeCommand(command.sequence) }
                 } catch (error: Exception) {
-                    if (error.message?.contains("money_conflict") == true || error.message?.contains("Invalid") == true) {
+                    // A rejection that retrying can't fix, so it mustn't block the rest of the queue.
+                    val rejected = listOf("money_conflict", "Invalid", "duplicate key", "violates")
+                    if (rejected.any { error.message?.contains(it) == true }) {
                         dao.markConflict(command.sequence)
                         markRecordConflict(command)
                         blocked += command.recordId
@@ -61,6 +65,8 @@ class MoneySync(
             pull(ownerId)
             receipts.sync(ownerId)
         }
+
+    suspend fun deleteAll(ownerId: String) = mutex.withLock { reset.deleteAll(ownerId) }
 
     private suspend fun markRecordConflict(command: OutboxCommand) {
         when (command.entity) {
