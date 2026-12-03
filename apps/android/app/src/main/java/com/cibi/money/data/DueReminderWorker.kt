@@ -39,7 +39,10 @@ class DueReminderWorker(
             return Result.success()
         }
         val dao = (applicationContext as MoneyApplication).money.databaseDao()
-        val reminders = dueReminders(LocalDate.now(), days, dao.allDebts(ownerId), dao.allCards(ownerId), dao.allOperations(ownerId))
+        val phaseFour = (applicationContext as MoneyApplication).money.phaseFour
+        val reminders =
+            dueReminders(LocalDate.now(), days, dao.allDebts(ownerId), dao.allCards(ownerId), dao.allOperations(ownerId)) +
+                recurringReminders(LocalDate.now(), days, phaseFour.allTemplates(ownerId), phaseFour.allDecisions(ownerId))
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Money due dates", NotificationManager.IMPORTANCE_DEFAULT))
         val currentTags = reminders.map { "sent:$ownerId:${it.key}" }.toSet()
         preferences.all.keys

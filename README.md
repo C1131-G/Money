@@ -39,6 +39,16 @@ Attach up to three photo or PDF receipts to a transaction, each up to 10 MB. Cmo
 
 Due reminders for unpaid debts and billed cards default to three days before and on the due date. In Settings, choose off, one, three, or seven days before the due date. Android 13+ asks for notification permission. Each due event is sent once; overdue balances remain visible in the app. WorkManager runs reminder checks daily, so Android may delay a notification under battery restrictions.
 
+## Phase 4 recurring items, statement imports, and savings goals
+
+Create recurring income, expenses and bills, transfers, card purchases and payments, and debt repayments or collections. Choose a daily, weekly, monthly, or yearly schedule with an optional end date. Monthly items on the 29th, 30th, or 31st fall on the last day of shorter months without changing the original day. Each due occurrence stays in the app until you confirm the actual amount, account, and date or skip it. Confirmation creates one real transaction; reminders use the existing due reminder setting. Decisions and transactions sync through the offline queue.
+
+Import a bank or card CSV from Android's file picker. Cmon reads the file locally and does not upload it. Map date, description, debit, credit, and optional balance columns, choose the date order, preview rows, then classify each row as income, expense, refund, card purchase or refund, or transfer. The file has a default account or card, which each row can override. Correct malformed row details, review possible duplicates, explicitly override any duplicate you still want, and save selected rows together. A selected group either enters the local ledger together or is rejected together.
+
+Savings goals have a target amount, optional target date, progress status, and dated history. Set money aside from multiple accounts or release part of an earmark. Earmarks do not move cash or change account balances. Cmon limits new earmarks to each account's unearmarked balance and warns if later spending makes an account over-allocated. Archived goals keep their history and can still release earmarks. Goal notifications are not part of Phase 4.
+
+The Phase 4 backend uses new `money_recurring_*` and `money_savings_*` tables and an authenticated Cmon function. It does not alter Task or Reminder tables or their data.
+
 ## CI and release
 
 GitHub Actions runs formatting, Android Lint, unit tests, a debug build, and an emulator storage test on pushes and pull requests. On `main`, it also builds a signed APK and publishes the versioned APK to a GitHub release. Configure repository variables `MONEY_SUPABASE_URL` and `MONEY_SUPABASE_PUBLISHABLE_KEY`, and secrets `MONEY_RELEASE_KEYSTORE_BASE64`, `MONEY_RELEASE_STORE_PASSWORD`, `MONEY_RELEASE_KEY_ALIAS`, and `MONEY_RELEASE_KEY_PASSWORD`. Never commit signing material.

@@ -41,3 +41,25 @@ fun dueReminders(
     }
     return due
 }
+
+fun recurringReminders(
+    today: LocalDate,
+    advanceDays: Int,
+    templates: List<RecurringTemplate>,
+    decisions: List<RecurringDecision>,
+): List<DueReminder> {
+    if (advanceDays < 0) return emptyList()
+    val decided = decisions.map { it.id }.toSet()
+    return templates.filter { !it.archived }.flatMap { template ->
+        occurrences(template, today.plusDays(advanceDays.toLong()))
+            .filter { it == today || it == today.plusDays(advanceDays.toLong()) }
+            .filter { occurrenceId(template.id, it.toString()) !in decided }
+            .map { due ->
+                DueReminder(
+                    "recurring:${template.id}:$due:${if (due == today) 0 else advanceDays}",
+                    "${template.name} needs confirmation",
+                    "Expected ${formatAmountMinor(template.amountMinor)} on $due",
+                )
+            }
+    }
+}

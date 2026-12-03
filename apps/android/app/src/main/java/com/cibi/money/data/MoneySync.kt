@@ -16,6 +16,7 @@ class MoneySync(
 ) {
     private val mutex = Mutex()
     private val dao get() = database.money()
+    private val phaseFour = PhaseFourSync(database, client)
 
     suspend fun run(ownerId: String) =
         mutex.withLock {
@@ -29,7 +30,13 @@ class MoneySync(
                 }
                 try {
                     client.postgrest.rpc(
-                        "money_apply_change",
+                        if (command.entity in
+                            setOf("recurring_template", "recurring_decision", "savings_goal", "savings_event")
+                        ) {
+                            "money_apply_phase4"
+                        } else {
+                            "money_apply_change"
+                        },
                         Json.encodeToJsonElement(
                             ChangeRequest.serializer(),
                             ChangeRequest(
@@ -63,6 +70,7 @@ class MoneySync(
             "debt" -> dao.debt(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "card" -> dao.card(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
             "operation" -> dao.operation(command.recordId, command.ownerId)?.let { dao.save(it.copy(conflict = true)) }
+            else -> phaseFour.markConflict(command)
         }
     }
 
@@ -74,6 +82,7 @@ class MoneySync(
         val cards = client.moneyRows<RemoteCard>("money_cards", ownerId)
         val operations = client.moneyRows<RemoteOperation>("money_operations", ownerId)
         val legacy = client.moneyRows<MoneyEntry>("money_entries", ownerId)
+        phaseFour.pull(ownerId)
         database.withTransaction {
             accounts.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }
             categories.forEach { if (dao.pendingCount(ownerId, it.id) == 0) dao.save(it.local()) }
@@ -91,6 +100,10 @@ class MoneySync(
         recordId: String,
         keepLocal: Boolean,
     ) = mutex.withLock {
+        if (entity in setOf("recurring_template", "recurring_decision", "savings_goal", "savings_event")) {
+            phaseFour.resolve(ownerId, entity, recordId, keepLocal)
+            return@withLock
+        }
         when (entity) {
             "account" -> {
                 val remote =

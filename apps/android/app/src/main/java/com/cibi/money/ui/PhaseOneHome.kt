@@ -65,6 +65,10 @@ fun PhaseOneHome(
     val cards by remember(ownerId) { repository.phaseTwo.cards(ownerId) }.collectAsState(emptyList())
     val operations by remember(ownerId) { repository.operations(ownerId) }.collectAsState(emptyList())
     val legacy by remember(ownerId) { repository.legacyEntries(ownerId) }.collectAsState(emptyList())
+    val recurringTemplates by remember(ownerId) { repository.phaseFour.templates(ownerId) }.collectAsState(emptyList())
+    val recurringDecisions by remember(ownerId) { repository.phaseFour.decisions(ownerId) }.collectAsState(emptyList())
+    val savingsGoals by remember(ownerId) { repository.phaseFour.goals(ownerId) }.collectAsState(emptyList())
+    val savingsEvents by remember(ownerId) { repository.phaseFour.events(ownerId) }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("Home") }
     val submit: (suspend () -> Unit) -> Unit = { action -> submit(scope, onMessage, action) }
@@ -74,7 +78,20 @@ fun PhaseOneHome(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("Home", "Entries", "Reports", "Debts", "Cards", "Budgets", "Accounts", "Categories", "Settings").forEach { title ->
+            listOf(
+                "Home",
+                "Entries",
+                "Recurring",
+                "Import",
+                "Goals",
+                "Reports",
+                "Debts",
+                "Cards",
+                "Budgets",
+                "Accounts",
+                "Categories",
+                "Settings",
+            ).forEach { title ->
                 FilterChip(selected = tab == title, onClick = { tab = title }, label = { Text(title) })
             }
         }
@@ -86,6 +103,20 @@ fun PhaseOneHome(
                         "Accounts"
                 })
             "Entries" -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
+            "Recurring" ->
+                RecurringScreen(
+                    ownerId,
+                    recurringTemplates,
+                    recurringDecisions,
+                    accounts,
+                    categories,
+                    debts,
+                    cards,
+                    repository,
+                    submit,
+                )
+            "Import" -> StatementImportScreen(ownerId, accounts, cards, categories, operations, repository, submit)
+            "Goals" -> SavingsScreen(ownerId, savingsGoals, savingsEvents, accounts, operations, repository, submit)
             "Reports" -> ReportsScreen(accounts, categories, budgets, debts, cards, operations, onMessage)
             "Debts" -> DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit)
             "Cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit)

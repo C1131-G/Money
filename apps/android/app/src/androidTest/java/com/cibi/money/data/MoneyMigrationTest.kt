@@ -49,7 +49,7 @@ class MoneyMigrationTest {
             val upgraded =
                 Room
                     .databaseBuilder(context, MoneyDatabase::class.java, name)
-                    .addMigrations(MoneyDatabase.MIGRATION_2_3, MoneyDatabase.MIGRATION_3_4)
+                    .addMigrations(MoneyDatabase.MIGRATION_2_3, MoneyDatabase.MIGRATION_3_4, MoneyDatabase.MIGRATION_4_5)
                     .build()
             val account =
                 upgraded
@@ -64,6 +64,9 @@ class MoneyMigrationTest {
             assertEquals(2_000L, upgraded.money().debt("debt", "owner")?.openingMinor)
             upgraded.money().save(Receipt("receipt", "owner", "expense", "invoice.pdf", "application/pdf", 12, "owner/expense/receipt.pdf"))
             assertEquals(1, upgraded.money().receiptsForOperation("owner", "expense").size)
+            upgraded.phaseFour().save(SavingsGoal("goal", "owner", "Emergency", 20_000, "2026-12-02", null))
+            upgraded.phaseFour().save(SavingsEvent("earmark", "owner", "goal", "bank", 2_000, "2026-12-02", ""))
+            assertEquals(7_000L, unearmarked(account, upgraded.money().allOperations("owner"), upgraded.phaseFour().allEvents("owner")))
             upgraded.close()
         }
 }

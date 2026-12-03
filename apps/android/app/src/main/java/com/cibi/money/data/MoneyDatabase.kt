@@ -9,12 +9,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         Account::class, Category::class, Budget::class, Debt::class, Card::class,
         Operation::class, LegacyEntry::class, OutboxCommand::class, Receipt::class,
+        RecurringTemplate::class, RecurringDecision::class, SavingsGoal::class, SavingsEvent::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class MoneyDatabase : RoomDatabase() {
     abstract fun money(): MoneyDao
+
+    abstract fun phaseFour(): PhaseFourDao
 
     companion object {
         val MIGRATION_1_2 =
@@ -47,6 +50,53 @@ abstract class MoneyDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE `cards` ADD COLUMN `deletedAt` TEXT")
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS `receipts` (`id` TEXT NOT NULL, `ownerId` TEXT NOT NULL, `operationId` TEXT NOT NULL, `fileName` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, `storagePath` TEXT NOT NULL, `state` TEXT NOT NULL, `error` TEXT, PRIMARY KEY(`id`))",
+                    )
+                }
+            }
+
+        val MIGRATION_4_5 =
+            object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `recurring_templates` (
+                            `id` TEXT NOT NULL PRIMARY KEY, `ownerId` TEXT NOT NULL, `name` TEXT NOT NULL,
+                            `kind` TEXT NOT NULL, `cadence` TEXT NOT NULL, `startOn` TEXT NOT NULL,
+                            `endOn` TEXT, `amountMinor` INTEGER NOT NULL, `fromAccountId` TEXT,
+                            `toAccountId` TEXT, `categoryId` TEXT, `debtId` TEXT, `cardId` TEXT,
+                            `note` TEXT NOT NULL, `archived` INTEGER NOT NULL, `revision` INTEGER NOT NULL,
+                            `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `recurring_decisions` (
+                            `id` TEXT NOT NULL PRIMARY KEY, `ownerId` TEXT NOT NULL, `templateId` TEXT NOT NULL,
+                            `scheduledOn` TEXT NOT NULL, `status` TEXT NOT NULL, `operationId` TEXT,
+                            `revision` INTEGER NOT NULL, `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `savings_goals` (
+                            `id` TEXT NOT NULL PRIMARY KEY, `ownerId` TEXT NOT NULL, `name` TEXT NOT NULL,
+                            `targetMinor` INTEGER NOT NULL, `createdOn` TEXT NOT NULL, `targetOn` TEXT,
+                            `archived` INTEGER NOT NULL, `revision` INTEGER NOT NULL,
+                            `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL
+                        )
+                        """.trimIndent(),
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `savings_events` (
+                            `id` TEXT NOT NULL PRIMARY KEY, `ownerId` TEXT NOT NULL, `goalId` TEXT NOT NULL,
+                            `accountId` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL,
+                            `entryDate` TEXT NOT NULL, `note` TEXT NOT NULL, `revision` INTEGER NOT NULL,
+                            `pending` INTEGER NOT NULL, `conflict` INTEGER NOT NULL
+                        )
+                        """.trimIndent(),
                     )
                 }
             }

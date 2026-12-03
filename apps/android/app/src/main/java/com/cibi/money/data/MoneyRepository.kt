@@ -29,6 +29,11 @@ class MoneyRepository(
             scheduleSync()
             scheduleReminders()
         }
+    val phaseFour =
+        PhaseFourRepository(database) {
+            scheduleSync()
+            scheduleReminders()
+        }
 
     fun databaseDao() = database.money()
 
@@ -120,6 +125,9 @@ class MoneyRepository(
             require(balance(account, dao.allOperations(account.ownerId)) == 0L) {
                 "Move or reconcile the remaining balance before archiving."
             }
+            require(earmarkedInAccount(account.id, phaseFour.allEvents(account.ownerId)) == 0L) {
+                "Release this account's savings earmarks before archiving."
+            }
         }
         val changed =
             account.copy(
@@ -173,6 +181,35 @@ class MoneyRepository(
     }
 
     suspend fun saveOperation(operation: Operation) = persistOperation(operation, false)
+
+    suspend fun importOperations(rows: List<Pair<Operation, Boolean>>) {
+        require(rows.isNotEmpty())
+        val ownerId = rows.first().first.ownerId
+        require(rows.all { it.first.ownerId == ownerId })
+        val fingerprints =
+            dao
+                .allOperations(ownerId)
+                .filter { !it.deleted }
+                .map(::importFingerprint)
+                .toMutableSet()
+        rows.forEach { (operation, overrideDuplicate) ->
+            validateOperation(operation, dao)
+            require(dao.operation(operation.id, ownerId) == null)
+            require(
+                overrideDuplicate || importFingerprint(operation) !in fingerprints,
+            ) { "Review possible duplicate on ${operation.entryDate}." }
+            fingerprints += importFingerprint(operation)
+        }
+        database.withTransaction {
+            rows.forEach { (operation, _) ->
+                val changed = operation.copy(revision = 1, pending = true)
+                dao.save(changed)
+                dao.enqueue(command(ownerId, "operation", changed.id, 0, changed.payload()))
+            }
+        }
+        scheduleSync()
+        scheduleReminders()
+    }
 
     suspend fun deleteOperation(operation: Operation) = persistOperation(operation.copy(deleted = true), true)
 

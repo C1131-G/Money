@@ -29,6 +29,7 @@ class MoneyApplication : Application() {
             .addMigrations(MoneyDatabase.MIGRATION_1_2)
             .addMigrations(MoneyDatabase.MIGRATION_2_3)
             .addMigrations(MoneyDatabase.MIGRATION_3_4)
+            .addMigrations(MoneyDatabase.MIGRATION_4_5)
             .build()
     }
 
