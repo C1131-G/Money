@@ -74,6 +74,7 @@ fun RecurringTemplateEditor(
     val startDate = runCatching { LocalDate.parse(start) }.getOrNull()
     val endDate = if (end.isBlank()) null else runCatching { LocalDate.parse(end) }.getOrNull()
     val amountMinor = parseAmountMinor(amount)
+    val categoryKind = if (kind == "income") "income" else "expense"
     val activeAccounts = accounts.filter { it.archivedAt == null }
     val valid =
         name.trim().length in 1..80 &&
@@ -84,7 +85,7 @@ fun RecurringTemplateEditor(
             (!needsFrom(kind) || activeAccounts.any { it.id == fromId }) &&
             (!needsTo(kind) || activeAccounts.any { it.id == toId }) &&
             (kind != "transfer" || fromId != toId) &&
-            (!needsCategory(kind) || categories.any { it.id == categoryId && it.kind == if (kind == "income") "income" else "expense" }) &&
+            (!needsCategory(kind) || categories.any { it.id == categoryId && it.kind == categoryKind }) &&
             (!needsCard(kind) || cards.any { it.id == cardId && !it.deleted }) &&
             (!needsDebt(kind) || debts.any { it.id == debtId && !it.deleted && (kind != "debt_collection" || it.kind == "lent") })
     AlertDialog(
@@ -118,8 +119,7 @@ fun RecurringTemplateEditor(
                         categoryId,
                         categories
                             .filter {
-                                it.kind ==
-                                    if (kind == "income") "income" else "expense" && it.archivedAt == null
+                                it.kind == categoryKind && it.archivedAt == null
                             }.map { it.id to it.name },
                     ) { categoryId = it }
                 }
@@ -190,6 +190,7 @@ fun RecurringConfirmEditor(
     var note by remember(initial.id) { mutableStateOf(initial.note) }
     val dateValue = runCatching { LocalDate.parse(date) }.getOrNull()
     val amountMinor = parseAmountMinor(amount)
+    val categoryKind = if (initial.kind == "income") "income" else "expense"
     val valid =
         amountMinor != null &&
             dateValue != null &&
@@ -200,7 +201,7 @@ fun RecurringConfirmEditor(
             (initial.kind != "transfer" || fromId != toId) &&
             (
                 !needsCategory(initial.kind) ||
-                    categories.any { it.id == categoryId && it.kind == if (initial.kind == "income") "income" else "expense" }
+                    categories.any { it.id == categoryId && it.kind == categoryKind }
             )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -230,8 +231,7 @@ fun RecurringConfirmEditor(
                         categoryId,
                         categories
                             .filter {
-                                it.kind ==
-                                    if (initial.kind == "income") "income" else "expense"
+                                it.kind == categoryKind
                             }.map { it.id to it.name },
                     ) { categoryId = it }
                 }
