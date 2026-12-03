@@ -4,20 +4,15 @@ package com.cibi.money.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -32,19 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.cibi.money.data.Account
-import com.cibi.money.data.Card
-import com.cibi.money.data.Debt
-import com.cibi.money.data.LegacyEntry
 import com.cibi.money.data.MoneyRepository
-import com.cibi.money.data.Operation
-import com.cibi.money.data.balance
-import com.cibi.money.data.cardOwed
-import com.cibi.money.data.formatAmountMinor
-import com.cibi.money.data.invested
-import com.cibi.money.data.outstanding
-import com.cibi.money.data.totalIncome
-import com.cibi.money.data.totalSpent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -101,7 +84,7 @@ fun PhaseOneHome(
                 stateHolder.SaveableStateProvider("$tab:${if (tab == 2) section else null}") {
                     when (tab) {
                         0 ->
-                            OverviewScreen(accounts, debts, cards, operations, legacy, onAdd = { tab = 1 }, onAccounts = {
+                            DashboardScreen(accounts, categories, debts, cards, operations, legacy, onAdd = { tab = 1 }, onAccounts = {
                                 tab = 2
                                 section = "Accounts"
                             }, onInvestments = {
@@ -194,77 +177,6 @@ private fun MoneyHub(onOpen: (String) -> Unit) {
                         ValueRow(page, chevron = true, onClick = { onOpen(page) })
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverviewScreen(
-    accounts: List<Account>,
-    debts: List<Debt>,
-    cards: List<Card>,
-    operations: List<Operation>,
-    legacy: List<LegacyEntry>,
-    onAdd: () -> Unit,
-    onAccounts: () -> Unit,
-    onInvestments: () -> Unit,
-) {
-    val youOwe =
-        debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } +
-            cards.filter { !it.deleted }.sumOf { cardOwed(it, operations) }
-    val owedToYou = debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) }
-    val open = accounts.filter { it.archivedAt == null }
-    val noAccounts = accounts.all { it.deleted }
-    val conflicts =
-        operations.any { it.conflict } || accounts.any { it.conflict } || debts.any { it.conflict } || cards.any { it.conflict }
-    Page("Cmon", "Your money today.") {
-        item {
-            InsetGroup {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Available across accounts", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
-                    Text(
-                        formatAmountMinor(accounts.filter { !it.deleted }.sumOf { balance(it, operations) }),
-                        style = MaterialTheme.typography.displaySmall,
-                    )
-                }
-                CellDivider()
-                ValueRow("Income", formatAmountMinor(totalIncome(operations)))
-                CellDivider()
-                ValueRow("Spent", formatAmountMinor(totalSpent(operations)))
-                CellDivider()
-                ValueRow("You owe", formatAmountMinor(youOwe))
-                CellDivider()
-                ValueRow("Owed to you", formatAmountMinor(owedToYou))
-                CellDivider()
-                ValueRow("Invested", formatAmountMinor(invested(operations)), chevron = true, onClick = onInvestments)
-            }
-        }
-        item {
-            Spacer(Modifier.height(16.dp))
-            PrimaryButton(onClick = if (noAccounts) onAccounts else onAdd, modifier = Modifier.fillMaxWidth()) {
-                Text(if (noAccounts) "Add account" else "Record money movement")
-            }
-            if (noAccounts) {
-                SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
-            }
-        }
-        if (open.isNotEmpty()) {
-            item {
-                SectionHeader("Accounts")
-                InsetGroup {
-                    open.forEachIndexed { index, account ->
-                        if (index > 0) CellDivider()
-                        ValueRow(account.name, formatAmountMinor(balance(account, operations)))
-                    }
-                }
-            }
-        }
-        item {
-            if (conflicts) SectionFooter("Some changes conflict. Open the affected page to choose a version.", color = Apple.colors.red)
-            if (operations.any { it.pending }) SectionFooter("Some changes are waiting to sync.")
-            if (legacy.isNotEmpty()) {
-                SectionFooter("${legacy.size} earlier entries are kept as history. They don't change today's opening balances.")
             }
         }
     }

@@ -11,6 +11,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.cibi.money.data.Account
 import com.cibi.money.data.Category
 import com.cibi.money.data.Operation
+import com.cibi.money.data.investmentKind
+import com.cibi.money.data.investmentTypes
 import com.cibi.money.data.parseAmountMinor
 import java.math.BigDecimal
 import java.time.Instant
@@ -34,9 +36,12 @@ fun EntryEditor(
     var method by remember(existing?.id) { mutableStateOf(existing?.paymentMethod) }
     var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
+    var investmentType by remember(existing?.id) { mutableStateOf("equity") }
+    val investing = kind == "investment"
     val needsFrom = kind == "expense" || kind == "transfer"
+    val usesFrom = needsFrom || investing
     val needsTo = kind == "income" || kind == "refund" || kind == "transfer"
-    val needsCategory = kind != "transfer"
+    val needsCategory = kind != "transfer" && !investing
     val categoryKind = if (kind == "income") "income" else "expense"
     val amountMinor = parseAmountMinor(amount)
     val parsedDate = runCatching { LocalDate.parse(date) }.getOrNull()
@@ -52,7 +57,7 @@ fun EntryEditor(
         }
     val selectedAccounts =
         listOfNotNull(
-            if (needsFrom) accounts.firstOrNull { it.id == fromId } else null,
+            if (usesFrom) accounts.firstOrNull { it.id == fromId } else null,
             if (needsTo) {
                 accounts.firstOrNull {
                     it.id ==
@@ -66,7 +71,7 @@ fun EntryEditor(
         amountMinor != null &&
             parsedDate != null &&
             !parsedDate.isAfter(LocalDate.now()) &&
-            (!needsFrom || fromId != null) &&
+            (!usesFrom || fromId != null) &&
             (!needsTo || toId != null) &&
             (!needsCategory || categoryOptions.any { it.first == categoryId }) &&
             (kind != "transfer" || fromId != toId) &&
@@ -82,12 +87,12 @@ fun EntryEditor(
                 Operation(
                     id = existing?.id ?: UUID.randomUUID().toString(),
                     ownerId = ownerId,
-                    kind = kind,
+                    kind = if (investing) investmentKind(investmentType, false) else kind,
                     amountMinor = requireNotNull(amountMinor),
-                    fromAccountId = if (needsFrom) fromId else null,
+                    fromAccountId = if (usesFrom) fromId.takeIf { it != "none" } else null,
                     toAccountId = if (needsTo) toId else null,
                     categoryId = if (needsCategory) categoryId else null,
-                    paymentMethod = if (kind == "transfer") null else method,
+                    paymentMethod = if (kind == "transfer" || investing) null else method,
                     note = note.trim(),
                     entryDate = date,
                     createdAt = existing?.createdAt ?: Instant.now().toString(),
@@ -102,10 +107,23 @@ fun EntryEditor(
             ChoiceField(
                 "Type",
                 kind,
-                listOf("expense" to "Expense", "income" to "Income", "refund" to "Refund", "transfer" to "Transfer"),
+                listOfNotNull(
+                    "expense" to "Expense",
+                    "income" to "Income",
+                    ("investment" to "Investment").takeIf { existing == null },
+                    "refund" to "Refund",
+                    "transfer" to "Transfer",
+                ),
             ) {
                 kind = it
                 categoryId = null
+                if (fromId == "none") fromId = null
+            }
+            if (investing) {
+                CellDivider()
+                ChoiceField("Investment type", investmentType, investmentTypes) { investmentType = it }
+                CellDivider()
+                ChoiceField("From account", fromId, listOf("none" to "No account") + accountOptions) { fromId = it }
             }
             if (needsFrom) {
                 CellDivider()
@@ -119,7 +137,7 @@ fun EntryEditor(
                 CellDivider()
                 ChoiceField("Category", categoryId, categoryOptions) { categoryId = it }
             }
-            if (kind != "transfer") {
+            if (kind != "transfer" && !investing) {
                 CellDivider()
                 ChoiceField(
                     "Payment method",
@@ -138,7 +156,7 @@ fun EntryEditor(
             CellDivider()
             DateField("Date", date, { date = it })
         }
-        SheetField(note, { note = it }, "Note", singleLine = false)
+        SheetField(note, { note = it }, if (investing) "Name, e.g. a company, fund or bond" else "Note", singleLine = false)
         if (parsedDate == null || parsedDate.isAfter(LocalDate.now())) {
             SectionFooter("Choose a date up to today.", color = Apple.colors.red)
         }

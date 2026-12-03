@@ -1,0 +1,3 @@
+-- Placeholder. This migration belongs to the Cnot app, which shares this Supabase project, and
+-- is applied from its own repository. The file only keeps this repository's migration list in
+-- step with the database, so that `supabase db push` works. Do not put SQL here.
