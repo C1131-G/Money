@@ -168,22 +168,25 @@ fun EntriesScreen(
                             operation.cardId?.let(cardNames::get),
                             operation.note.ifBlank { null },
                         ).joinToString(" · "),
-                    chevron = true,
                     onClick = { editing = operation },
                 )
-                CellDivider()
-                ReceiptControls(operation.id, receipts, repository, submit) { operationId ->
-                    receiptOperationId = operationId
-                    pickReceipt.launch(arrayOf("image/*", "application/pdf"))
-                }
+                EntryActions(
+                    operation.id,
+                    receipts,
+                    repository,
+                    submit,
+                    onPick = {
+                        receiptOperationId = operation.id
+                        pickReceipt.launch(arrayOf("image/*", "application/pdf"))
+                    },
+                    onDelete = { deleting = operation },
+                )
                 SyncRows(
                     operation.pending,
                     operation.conflict,
                     onKeepMine = { submit { repository.resolveConflict(ownerId, "operation", operation.id, true) } },
                     onUseCloud = { submit { repository.resolveConflict(ownerId, "operation", operation.id, false) } },
                 )
-                CellDivider()
-                ActionCell("Delete", { deleting = operation }, destructive = true)
             }
             Spacer(Modifier.height(12.dp))
         }
