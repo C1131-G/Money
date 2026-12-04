@@ -61,7 +61,7 @@ fun NetWorthCard(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text("My net worth", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
+            Text("Net worth", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
             Text(
                 formatAmountMinor(balanceMinor + investedMinor + lentMinor - owedMinor),
                 style = MaterialTheme.typography.displaySmall,
@@ -71,8 +71,8 @@ fun NetWorthCard(
         Column {
             Figure("Balance", balanceMinor)
             Figure("Investments", investedMinor)
-            Figure("Lent, expected back", lentMinor)
-            Figure("I owe", owedMinor)
+            Figure("Lent", lentMinor)
+            Figure("Borrowed", owedMinor)
         }
         Text(
             "As of ${readableDate(LocalDate.now().toString())}",

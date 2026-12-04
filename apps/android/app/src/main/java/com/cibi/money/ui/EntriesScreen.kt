@@ -4,10 +4,19 @@ package com.cibi.money.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -15,7 +24,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Card
@@ -85,9 +96,31 @@ fun EntriesScreen(
     val canAdd = accounts.any { it.archivedAt == null } && categories.any { it.archivedAt == null }
     Page("Entries", "Every movement of money.", onAdd = { adding = true }, addEnabled = canAdd, addDescription = "Add entry") {
         item {
-            SheetField(search, { search = it }, "Search note, account, category")
-            Spacer(Modifier.height(8.dp))
-            TintedButton(onClick = { filtering = !filtering }) { Text(if (filtering) "Hide filters" else "Filters") }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppleTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Search") },
+                    singleLine = true,
+                )
+                // Filled while the filters are open or narrowing the list.
+                val active = filtering || listOf(kind, accountId, categoryId).any { it != "all" } || fromDate + toDate != ""
+                IconButton(
+                    onClick = { filtering = !filtering },
+                    modifier =
+                        Modifier
+                            .size(56.dp)
+                            .clip(Apple.controlShape)
+                            .background(if (active) MaterialTheme.colorScheme.primary else Apple.colors.fill),
+                ) {
+                    Icon(
+                        Icons.Rounded.Tune,
+                        contentDescription = if (filtering) "Hide filters" else "Filters",
+                        tint = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             Reveal(filtering) {
                 InsetGroup(Modifier.padding(top = 8.dp)) {
                     ChoiceField("Type", kind, entryKinds) { kind = it }
