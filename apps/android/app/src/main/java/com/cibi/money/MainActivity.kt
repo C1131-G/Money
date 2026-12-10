@@ -61,12 +61,14 @@ class MainActivity : FragmentActivity() {
                             if (ownerId == null &&
                                 !signingIn &&
                                 lockEnabled &&
-                                preferences.getString("owner-id", null) == user
+                                preferences.getString("owner-id", null) == user &&
+                                lockDue()
                             ) {
                                 locked = true
                             }
                             ownerId = user
                             preferences.edit().putString("owner-id", user).apply()
+                            if (signingIn) rememberUnlock()
                             signingIn = false
                             loading = false
                             if (user != null) {
@@ -84,7 +86,7 @@ class MainActivity : FragmentActivity() {
                         SessionStatus.Initializing -> loading = true
                         is SessionStatus.RefreshFailure -> {
                             ownerId = preferences.getString("owner-id", null)
-                            locked = lockEnabled && ownerId != null
+                            locked = lockEnabled && ownerId != null && lockDue()
                             loading = false
                             message = "Offline. Changes will sync when the connection returns."
                             maybeAutoUnlock()
@@ -123,8 +125,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val backgroundAt = preferences.getLong("background-at", 0L)
-        if (lockEnabled && ownerId != null && backgroundAt > 0 && System.currentTimeMillis() - backgroundAt >= 5 * 60_000) {
+        if (lockEnabled && ownerId != null && !locked && lockDue()) {
             locked = true
             unlockRequested = false
         }
@@ -133,11 +134,6 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         maybeAutoUnlock()
-    }
-
-    override fun onStop() {
-        preferences.edit().putLong("background-at", System.currentTimeMillis()).apply()
-        super.onStop()
     }
 
     private fun signIn(
@@ -191,7 +187,8 @@ class MainActivity : FragmentActivity() {
         }
         lockEnabled = enabled
         preferences.edit().putBoolean("enabled", enabled).apply()
-        message = if (enabled) "Cmon will lock after five minutes in the background." else null
+        if (enabled) rememberUnlock()
+        message = if (enabled) "Cmon will ask for your fingerprint once every 72 hours." else null
     }
 
     private fun maybeAutoUnlock() {
@@ -252,6 +249,10 @@ class MainActivity : FragmentActivity() {
         unlockRequested = false
         unlockRetry = false
         message = null
-        preferences.edit().putLong("background-at", 0L).apply()
+        rememberUnlock()
     }
+
+    private fun lockDue() = unlockDue(preferences.getLong("unlocked-at", 0L))
+
+    private fun rememberUnlock() = preferences.edit().putLong("unlocked-at", System.currentTimeMillis()).apply()
 }

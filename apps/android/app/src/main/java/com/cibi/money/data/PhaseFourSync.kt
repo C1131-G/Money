@@ -38,6 +38,7 @@ class PhaseFourSync(
         entity: String,
         recordId: String,
         keepLocal: Boolean,
+        automatic: Boolean = false,
     ) {
         require(!keepLocal || entity !in setOf("recurring_decision", "savings_event")) {
             "This history record cannot be overwritten. Use the cloud version, then add a correction."
@@ -78,6 +79,7 @@ class PhaseFourSync(
                         ?.local()
                 else -> error("Unknown Phase 4 entity")
             }
+        if (automatic && remote == null) return
         val local: Any? =
             when (entity) {
                 "recurring_template" -> dao.template(recordId, ownerId)

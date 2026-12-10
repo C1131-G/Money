@@ -21,7 +21,7 @@ The Task SQL files in `supabase/migrations` are the shared project's existing mi
 
 Add bank, cash, and stored-balance wallet accounts with their actual balance today. Record categorized income, expenses, refunds, transfers, and balance adjustments. Every entry has an account and date; payment method and note are optional. Search and filter entries, edit or delete mistakes, rename or archive categories, and reconcile an account against its real balance.
 
-The app writes changes to Room first and queues network-constrained WorkManager sync. Pending changes remain visible offline. Conflicting edits across phones require **Keep mine** or **Use cloud**; the app does not silently overwrite either version. Sign-out waits for pending changes. You can enable device authentication when reopening Cmon after five minutes away.
+The app writes changes to Room first and queues network-constrained WorkManager sync. Pending changes remain visible offline. When an edit clashes with a change already in the cloud, the cloud version replaces it without asking. A new record the cloud rejects stays on the phone with **Keep mine** and **Use cloud**. Sign-out waits for pending changes. You can enable device authentication, which Cmon asks for once every 72 hours.
 
 Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Phase 1 also supports monthly expense category budgets with spent and remaining totals.
 

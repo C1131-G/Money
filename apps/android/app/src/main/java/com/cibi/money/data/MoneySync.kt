@@ -70,6 +70,7 @@ class MoneySync(
                     }
                 }
             }
+            useCloudForConflicts(ownerId)
             pull(ownerId)
             receipts.sync(ownerId)
         }
@@ -114,10 +115,29 @@ class MoneySync(
         entity: String,
         recordId: String,
         keepLocal: Boolean,
-    ) = mutex.withLock {
+    ) = mutex.withLock { resolveRecord(ownerId, entity, recordId, keepLocal) }
+
+    /**
+     * The cloud copy wins a clash, so sync never has to ask. A record the cloud never accepted
+     * stays on the phone for the person to retry or drop.
+     */
+    private suspend fun useCloudForConflicts(ownerId: String) =
+        dao
+            .commands(ownerId)
+            .filter { it.conflict }
+            .distinctBy { it.recordId }
+            .forEach { resolveRecord(ownerId, it.entity.removePrefix(DELETE), it.recordId, keepLocal = false, automatic = true) }
+
+    private suspend fun resolveRecord(
+        ownerId: String,
+        entity: String,
+        recordId: String,
+        keepLocal: Boolean,
+        automatic: Boolean = false,
+    ) {
         if (entity in phaseFourEntities) {
-            phaseFour.resolve(ownerId, entity, recordId, keepLocal)
-            return@withLock
+            phaseFour.resolve(ownerId, entity, recordId, keepLocal, automatic)
+            return
         }
         when (entity) {
             "account" -> {
@@ -129,7 +149,7 @@ class MoneySync(
                         .decodeList<RemoteAccount>()
                         .firstOrNull()
                 val local = dao.account(recordId, ownerId)
-                resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
+                resolve(ownerId, recordId, keepLocal, automatic, remote?.revision, remote?.local(), local)
             }
             "category" -> {
                 val remote =
@@ -140,7 +160,7 @@ class MoneySync(
                         .decodeList<RemoteCategory>()
                         .firstOrNull()
                 val local = dao.category(recordId, ownerId)
-                resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
+                resolve(ownerId, recordId, keepLocal, automatic, remote?.revision, remote?.local(), local)
             }
             "budget" -> {
                 val remote =
@@ -150,7 +170,7 @@ class MoneySync(
                         .decodeList<RemoteBudget>()
                         .firstOrNull()
                 val local = dao.budget(recordId, ownerId)
-                resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
+                resolve(ownerId, recordId, keepLocal, automatic, remote?.revision, remote?.local(), local)
             }
             "debt" -> {
                 val remote =
@@ -160,7 +180,7 @@ class MoneySync(
                         .decodeList<RemoteDebt>()
                         .firstOrNull()
                 val local = dao.debt(recordId, ownerId)
-                resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
+                resolve(ownerId, recordId, keepLocal, automatic, remote?.revision, remote?.local(), local)
             }
             "card" -> {
                 val remote =
@@ -170,7 +190,7 @@ class MoneySync(
                         .decodeList<RemoteCard>()
                         .firstOrNull()
                 val local = dao.card(recordId, ownerId)
-                resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
+                resolve(ownerId, recordId, keepLocal, automatic, remote?.revision, remote?.local(), local)
             }
             "operation" -> {
                 val remote =
@@ -181,7 +201,7 @@ class MoneySync(
                         .decodeList<RemoteOperation>()
                         .firstOrNull()
                 val local = dao.operation(recordId, ownerId)
-                resolve(ownerId, recordId, keepLocal, remote?.revision, remote?.local(), local)
+                resolve(ownerId, recordId, keepLocal, automatic, remote?.revision, remote?.local(), local)
             }
         }
     }
@@ -190,10 +210,12 @@ class MoneySync(
         ownerId: String,
         recordId: String,
         keepLocal: Boolean,
+        automatic: Boolean,
         remoteRevision: Int?,
         remote: Any?,
         local: Any?,
     ) {
+        if (automatic && remote == null) return
         database.withTransaction {
             dao.removeCommands(ownerId, recordId)
             if (keepLocal && local != null) {
