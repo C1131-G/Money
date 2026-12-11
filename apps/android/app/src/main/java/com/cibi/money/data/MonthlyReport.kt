@@ -40,6 +40,7 @@ fun monthlyReport(
     cards: List<Card>,
     operations: List<Operation>,
     asOf: LocalDate = LocalDate.now(),
+    budgetStartDay: Int = 1,
 ): MonthlyReport {
     val end = minOf(month.atEndOfMonth(), asOf).toString()
     val throughEnd = operations.filter { !it.deleted && it.entryDate <= end }
@@ -63,14 +64,16 @@ fun monthlyReport(
                 )
             }
         }
+    // A budget period can run into the next month, past the report's own end.
+    val upToToday = operations.filter { it.entryDate <= asOf.toString() }
     val monthBudgets = budgets.filter { !it.deleted && it.month == month.toString() }
     val budgetLines =
         monthBudgets.map { budget ->
             BudgetReportLine(
                 categories.firstOrNull { it.id == budget.categoryId }?.name ?: "Category",
                 budget.limitMinor,
-                budgetSpent(budget, entries),
-                entries.filter { it.categoryId == budget.categoryId },
+                budgetSpent(budget, upToToday, budgetStartDay),
+                budgetEntries(budget, upToToday, budgetStartDay),
             )
         }
     return MonthlyReport(
@@ -78,7 +81,7 @@ fun monthlyReport(
         incomeMinor = totalIncome(entries),
         expenseMinor = totalSpent(entries),
         budgetLimitMinor = monthBudgets.sumOf { it.limitMinor },
-        budgetSpentMinor = monthBudgets.sumOf { budgetSpent(it, entries) },
+        budgetSpentMinor = budgetLines.sumOf { it.spentMinor },
         budgetLines = budgetLines,
         accountBalances =
             accounts.filter { !it.deleted && it.openedOn <= end }.map { account ->

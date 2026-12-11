@@ -114,8 +114,9 @@ fun EntryEditor(
     val used = setOfNotNull(existing?.fromAccountId, existing?.toAccountId)
     val ownAccounts = accountPicks(accounts, used)
     val creditCards = cardPicks(cards, operations)
-    val fromPicks = if (mode == EntryMode.SPEND) ownAccounts + creditCards else ownAccounts
-    val toPicks = if (mode == EntryMode.TRANSFER) ownAccounts + creditCards else ownAccounts
+    // Cards come first so they are not lost below several accounts.
+    val fromPicks = if (mode == EntryMode.SPEND) creditCards + ownAccounts else ownAccounts
+    val toPicks = if (mode == EntryMode.TRANSFER) creditCards + ownAccounts else ownAccounts
     val categoryKind = if (mode == EntryMode.INCOME) "income" else "expense"
     val counts = operations.filter { !it.deleted }.groupingBy { it.categoryId }.eachCount()
     val categoryPicks =
@@ -136,8 +137,8 @@ fun EntryEditor(
     val to =
         when {
             mode != EntryMode.TRANSFER -> remembered ?: toPicks.firstOrNull()?.value
-            // A transfer never starts with the same account on both sides.
-            picked.to == null && remembered == null -> toPicks.firstOrNull { it.value != from }?.value
+            // A transfer starts toward another account, or toward a card when there is no other.
+            picked.to == null && remembered == null -> (ownAccounts + creditCards).firstOrNull { it.value != from }?.value
             else -> remembered
         }
     val categoryId =

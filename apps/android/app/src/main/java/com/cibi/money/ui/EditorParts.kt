@@ -3,25 +3,29 @@
 package com.cibi.money.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +80,7 @@ fun cardPicks(
         Pick(cardChoice(it.id), it.name, "Card · owe ${formatAmountMinor(cardOwed(it, operations))}")
     }
 
-/** The current choice on one row; tapping it drops the list down over the page. */
+/** The current choice on one row; tapping it opens the whole list in a sheet from the bottom. */
 @Composable
 fun PickRow(
     label: String,
@@ -97,44 +101,58 @@ fun PickRow(
             Text(
                 chosen?.title ?: "Select",
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (open) MaterialTheme.colorScheme.primary else Apple.colors.secondaryLabel,
+                color = Apple.colors.secondaryLabel,
                 textAlign = TextAlign.End,
             )
             chosen?.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Apple.colors.secondaryLabel) }
         }
-        // The list hangs from the arrow, so it lines up with the right edge.
-        Box {
-            Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = Apple.colors.tertiaryLabel)
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                modifier = Modifier.widthIn(min = 200.dp).heightIn(max = 320.dp),
-                shape = Apple.controlShape,
-                containerColor = Apple.colors.cell,
-            ) {
+        Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = Apple.colors.tertiaryLabel)
+    }
+    if (open) {
+        PickSheet(label, options, selected, onDismiss = { open = false }) {
+            onPick(it)
+            open = false
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickSheet(
+    title: String,
+    options: List<Pick>,
+    selected: String?,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Apple.colors.groupedBackground) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Apple.gutter),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            InsetGroup {
                 if (options.isEmpty()) NoteRow("Nothing to choose yet.")
-                options.forEach { option ->
+                options.forEachIndexed { index, option ->
                     val isChosen = option.value == selected
-                    DropdownMenuItem(
-                        text = {
-                            Column(Modifier.padding(vertical = 6.dp)) {
-                                Text(option.title, style = MaterialTheme.typography.bodyLarge)
-                                option.detail?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall, color = Apple.colors.secondaryLabel)
-                                }
-                            }
-                        },
-                        trailingIcon = {
-                            if (isChosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        },
-                        onClick = {
-                            onPick(option.value)
-                            open = false
-                        },
+                    if (index > 0) CellDivider()
+                    CellRow(
                         modifier = Modifier.semantics { this.selected = isChosen },
-                    )
+                        onClick = { onPick(option.value) },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(option.title, style = MaterialTheme.typography.bodyLarge)
+                            option.detail?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = Apple.colors.secondaryLabel)
+                            }
+                        }
+                        if (isChosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

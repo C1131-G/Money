@@ -43,7 +43,8 @@ fun ReportsScreen(
     var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selected by remember { mutableStateOf<Pair<String, Set<String>>?>(null) }
     val month = YearMonth.parse(monthText)
-    val report = monthlyReport(month, accounts, categories, budgets, debts, cards, operations)
+    val startDay = remember { context.budgetStartDay() }
+    val report = monthlyReport(month, accounts, categories, budgets, debts, cards, operations, budgetStartDay = startDay)
     val export =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
             if (uri != null) {

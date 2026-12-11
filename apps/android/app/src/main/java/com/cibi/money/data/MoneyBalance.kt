@@ -1,5 +1,7 @@
 package com.cibi.money.data
 
+import java.time.YearMonth
+
 fun balance(
     account: Account,
     operations: List<Operation>,
@@ -24,13 +26,24 @@ fun totalSpent(operations: List<Operation>) =
 fun budgetSpent(
     budget: Budget,
     operations: List<Operation>,
+    startDay: Int = 1,
 ): Long =
-    operations
-        .filter { !it.deleted && it.categoryId == budget.categoryId && it.entryDate.startsWith(budget.month) }
-        .sumOf {
-            when (it.kind) {
-                "expense", "card_purchase", "card_interest", "debt_interest_charge" -> it.amountMinor
-                "refund", "card_refund" -> -it.amountMinor
-                else -> 0L
-            }
+    budgetEntries(budget, operations, startDay).sumOf {
+        when (it.kind) {
+            "expense", "card_purchase", "card_interest", "debt_interest_charge" -> it.amountMinor
+            "refund", "card_refund" -> -it.amountMinor
+            else -> 0L
         }
+    }
+
+/** The entries in the budget's category during its period. */
+fun budgetEntries(
+    budget: Budget,
+    operations: List<Operation>,
+    startDay: Int,
+): List<Operation> {
+    val period = budgetPeriod(YearMonth.parse(budget.month), startDay)
+    val first = period.start.toString()
+    val last = period.endInclusive.toString()
+    return operations.filter { !it.deleted && it.categoryId == budget.categoryId && it.entryDate in first..last }
+}
