@@ -55,7 +55,7 @@ import java.time.format.DateTimeFormatter
 private val monthName = DateTimeFormatter.ofPattern("MMM")
 private const val SHOWN_ENTRIES = 10
 
-/** The home page: what you have, cards and what is due, what is left in the budget, then accounts. */
+/** The home page: what you have, what is due, what is left in the budget, then accounts. */
 @Composable
 fun DashboardScreen(
     accounts: List<Account>,
@@ -99,17 +99,6 @@ fun DashboardScreen(
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(onClick = actions.onAccounts, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
                 SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
-            }
-        }
-        if (ownCards.isNotEmpty()) {
-            item {
-                SectionHeader("Credit cards")
-                InsetGroup {
-                    ownCards.forEachIndexed { index, card ->
-                        if (index > 0) CellDivider()
-                        CardDueRow(card, operations, today, onOpen = actions.onCards, onPay = { actions.onPay(card) })
-                    }
-                }
             }
         }
         if (upcoming.isNotEmpty()) {

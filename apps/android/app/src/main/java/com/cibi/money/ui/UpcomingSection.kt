@@ -11,10 +11,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,43 +36,55 @@ import java.time.format.DateTimeFormatter
 private val fullMonth = DateTimeFormatter.ofPattern("MMMM")
 private val shortMonth = DateTimeFormatter.ofPattern("MMM")
 
-/** The total still to pay, then each payment by itself under its month. */
+/** The total still to pay. Tapping it shows each payment by itself under its month. */
 @Composable
 fun UpcomingSection(
     payments: List<UpcomingPayment>,
     today: LocalDate,
     actions: HomeActions,
 ) {
+    var open by rememberSaveable { mutableStateOf(false) }
     val unpaid = payments.filter { !it.paid }
     SectionHeader("EMIs and dues")
     InsetGroup {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text("Total to pay", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
-            Text(
-                formatAmountMinor(unpaid.sumOf { it.amountMinor }),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-            )
-            unpaid.firstOrNull()?.let { next ->
-                val overdue = next.dueOn.isBefore(today)
+        CellRow(onClick = { open = !open }) {
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Text("Total to pay", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
                 Text(
-                    "${if (overdue) "Overdue since" else "Next due"} ${readableDate(next.dueOn.toString())}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (overdue) Apple.colors.red else Apple.colors.orange,
+                    formatAmountMinor(unpaid.sumOf { it.amountMinor }),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
                 )
+                unpaid.firstOrNull()?.let { next ->
+                    val overdue = next.dueOn.isBefore(today)
+                    Text(
+                        "${if (overdue) "Overdue since" else "Next due"} ${readableDate(next.dueOn.toString())}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (overdue) Apple.colors.red else Apple.colors.orange,
+                    )
+                }
             }
+            Icon(
+                if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (open) "Hide details" else "Show details",
+                tint = Apple.colors.tertiaryLabel,
+            )
         }
     }
-    val thisMonth = YearMonth.from(today)
-    payments.groupBy { maxOf(YearMonth.from(it.dueOn), thisMonth) }.forEach { (month, inMonth) ->
-        SectionHeader(
-            month.format(fullMonth),
-            trailing = formatAmountMinor(inMonth.filter { !it.paid }.sumOf { it.amountMinor }),
-        )
-        InsetGroup {
-            inMonth.forEachIndexed { index, payment ->
-                if (index > 0) CellDivider(start = 72.dp)
-                PaymentRow(payment, today, actions)
+    Reveal(open) {
+        Column {
+            val thisMonth = YearMonth.from(today)
+            payments.groupBy { maxOf(YearMonth.from(it.dueOn), thisMonth) }.forEach { (month, inMonth) ->
+                SectionHeader(
+                    month.format(fullMonth),
+                    trailing = formatAmountMinor(inMonth.filter { !it.paid }.sumOf { it.amountMinor }),
+                )
+                InsetGroup {
+                    inMonth.forEachIndexed { index, payment ->
+                        if (index > 0) CellDivider(start = 72.dp)
+                        PaymentRow(payment, today, actions)
+                    }
+                }
             }
         }
     }

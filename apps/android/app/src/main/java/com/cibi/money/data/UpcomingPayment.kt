@@ -11,7 +11,7 @@ data class UpcomingPayment(
     val amountMinor: Long,
     val detail: String,
     val paid: Boolean = false,
-    /** Set when it can be paid by itself: an EMI part has its card, a loan its debt. */
+    /** Set when it can be paid by itself: an EMI part or a whole card bill has its card, a loan its debt. */
     val card: Card? = null,
     val debt: Debt? = null,
 )
@@ -75,7 +75,12 @@ private fun cardPayments(
                 }
         }
         if (rest > 0 && !due.isAfter(end)) {
-            payments += UpcomingPayment(card.name, due, rest, if (parts.isEmpty()) "Card bill" else "Other card spending")
+            payments +=
+                if (parts.isEmpty()) {
+                    UpcomingPayment(card.name, due, rest, "Card bill", card = card)
+                } else {
+                    UpcomingPayment(card.name, due, rest, "Other card spending")
+                }
         }
         statement = firstStatementDate(card, statement.plusDays(1))
         val total = cardBilledAmount(card, operations, statement)
