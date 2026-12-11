@@ -3,19 +3,22 @@ package com.cibi.money.data
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** One thing to pay by a date: a card bill, or a loan or borrowing that is due. */
+/** One thing to pay by a date: an EMI part, the rest of a card bill, or a loan that is due. */
 data class UpcomingPayment(
     val name: String,
     val dueOn: LocalDate,
+    /** What is still to pay, or what was paid when [paid]. */
     val amountMinor: Long,
-    /** How much of a card bill is EMI. */
-    val emiMinor: Long = 0,
+    val detail: String,
+    val paid: Boolean = false,
+    /** Set when it can be paid by itself: an EMI part has its card, a loan its debt. */
     val card: Card? = null,
+    val debt: Debt? = null,
 )
 
 /**
- * Everything due up to the end of next month, anything overdue included, soonest first.
- * Bills still to come hold what is on the card now.
+ * Every EMI part still to come, and everything else due up to the end of next month, anything
+ * overdue included, soonest first. Bills still to come hold what is on the card now.
  */
 fun upcomingPayments(
     cards: List<Card>,
@@ -25,37 +28,58 @@ fun upcomingPayments(
 ): List<UpcomingPayment> {
     val end = YearMonth.from(today).plusMonths(1).atEndOfMonth()
     val bills = cards.filter { !it.deleted }.flatMap { cardPayments(it, operations, today, end) }
-    val due =
+    val loans =
         debts
             .filter { !it.deleted && it.kind != "lent" }
             .mapNotNull { debt ->
                 val dueOn = debt.dueOn?.let(LocalDate::parse) ?: return@mapNotNull null
                 val amount = outstanding(debt, operations)
-                if (amount > 0 && !dueOn.isAfter(end)) UpcomingPayment(debt.name, dueOn, amount) else null
+                if (amount <= 0 || dueOn.isAfter(end)) return@mapNotNull null
+                UpcomingPayment(debt.name, dueOn, amount, if (debt.kind == "loan") "Loan" else "Borrowed", debt = debt)
             }
-    return (bills + due).sortedBy { it.dueOn }
+    return (bills + loans).sortedBy { it.dueOn }
 }
 
-/** The unpaid bill, then what each coming bill adds to it, while they fall due by [end]. */
+/** The unpaid bill, then what each coming bill adds to it, split into its EMI parts and the rest. */
 private fun cardPayments(
     card: Card,
     operations: List<Operation>,
     today: LocalDate,
     end: LocalDate,
 ): List<UpcomingPayment> {
+    val charges = operations.filter { it.kind != "card_payment" }
     val payments = mutableListOf<UpcomingPayment>()
     var statement = lastStatementDate(card, today)
     var billed = cardBilledAmount(card, operations, today)
+    var unpaid = billed
     var due = cardDueDate(card, today)
-    var amount = billed
-    while (!due.isAfter(end)) {
-        if (amount > 0) {
-            val emi = minOf(emiOnStatement(card, operations, statement), amount)
-            payments += UpcomingPayment(card.name, due, amount, emi, card)
+    while (!due.isAfter(end) || cardEmis(card, operations, statement.minusDays(1)).isNotEmpty()) {
+        val parts = emiParts(card, operations, statement)
+        val added =
+            cardBilledAmount(card, charges, statement) -
+                cardBilledAmount(card, charges, lastStatementDate(card, statement.minusDays(1)))
+        // Money paid toward this bill goes to its EMI parts first.
+        var covered = (added - unpaid).coerceAtLeast(0)
+        var rest = unpaid
+        parts.forEach { part ->
+            val paidNow = minOf(covered, part.amountMinor)
+            covered -= paidNow
+            val left = minOf(part.amountMinor - paidNow, rest)
+            rest -= left
+            val detail = "EMI ${part.number} of ${part.months}"
+            payments +=
+                if (left > 0) {
+                    UpcomingPayment(card.name, due, left, detail, card = card)
+                } else {
+                    UpcomingPayment(card.name, due, part.amountMinor, detail, paid = true)
+                }
+        }
+        if (rest > 0 && !due.isAfter(end)) {
+            payments += UpcomingPayment(card.name, due, rest, if (parts.isEmpty()) "Card bill" else "Other card spending")
         }
         statement = firstStatementDate(card, statement.plusDays(1))
         val total = cardBilledAmount(card, operations, statement)
-        amount = total - billed
+        unpaid = total - billed
         billed = total
         due = cardDueDate(card, statement)
     }

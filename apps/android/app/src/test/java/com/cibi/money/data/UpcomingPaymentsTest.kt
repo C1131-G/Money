@@ -43,8 +43,10 @@ class UpcomingPaymentsTest {
         kind: String = "loan",
     ) = Debt(name, "owner", kind, name, amount, "2026-12-11", dueOn)
 
+    private fun lines(payments: List<UpcomingPayment>) = payments.map { listOf(it.dueOn.toString(), it.amountMinor, it.detail, it.paid) }
+
     @Test
-    fun nextMonthHoldsTheCardBillWithItsEmiAndLoansDueSoonestFirst() {
+    fun everyEmiPartAndLoanIsListedByItselfSoonestFirst() {
         val debts =
             listOf(
                 loan("Snapmint", 114_700, "2027-01-03"),
@@ -55,27 +57,50 @@ class UpcomingPaymentsTest {
 
         assertEquals(
             listOf(
-                UpcomingPayment("Snapmint", LocalDate.parse("2027-01-03"), 114_700),
-                UpcomingPayment("Slice", LocalDate.parse("2027-01-05"), 111_788, 86_988, card),
+                listOf("2027-01-03", 114_700L, "Loan", false),
+                listOf("2027-01-05", 86_988L, "EMI 1 of 2", false),
+                listOf("2027-01-05", 24_800L, "Other card spending", false),
+                listOf("2027-02-05", 86_988L, "EMI 2 of 2", false),
             ),
-            upcomingPayments(listOf(card), debts, operations, today),
+            lines(upcomingPayments(listOf(card), debts, operations, today)),
         )
     }
 
     @Test
-    fun theFollowingBillHoldsOnlyWhatItAdds() {
-        val payments = upcomingPayments(listOf(card), emptyList(), operations, LocalDate.parse("2027-01-01"))
+    fun payingOneEmiEarlyMarksItPaidAndLeavesTheRest() {
+        val paid = operations + entry("card_payment", 86_988, "2026-12-11")
 
-        assertEquals(listOf(111_788L, 86_988L), payments.map { it.amountMinor })
-        assertEquals(LocalDate.parse("2027-02-05"), payments.last().dueOn)
+        assertEquals(
+            listOf(
+                listOf("2027-01-05", 86_988L, "EMI 1 of 2", true),
+                listOf("2027-01-05", 24_800L, "Other card spending", false),
+                listOf("2027-02-05", 86_988L, "EMI 2 of 2", false),
+            ),
+            lines(upcomingPayments(listOf(card), emptyList(), paid, today)),
+        )
+    }
+
+    @Test
+    fun payingAnEmiAfterItsBillMarksItPaid() {
+        val paid = operations + entry("card_payment", 86_988, "2027-01-01")
+
+        assertEquals(
+            listOf(
+                listOf("2027-01-05", 86_988L, "EMI 1 of 2", true),
+                listOf("2027-01-05", 24_800L, "Other card spending", false),
+                listOf("2027-02-05", 86_988L, "EMI 2 of 2", false),
+            ),
+            lines(upcomingPayments(listOf(card), emptyList(), paid, LocalDate.parse("2027-01-01"))),
+        )
     }
 
     @Test
     fun anUnpaidBillPastItsDateStaysListed() {
         val unpaid = card.copy(openingOwedMinor = 5_000)
 
-        val payments = upcomingPayments(listOf(unpaid), emptyList(), emptyList(), today)
-
-        assertEquals(listOf(UpcomingPayment("Slice", LocalDate.parse("2026-12-05"), 5_000, card = unpaid)), payments)
+        assertEquals(
+            listOf(listOf("2026-12-05", 5_000L, "Card bill", false)),
+            lines(upcomingPayments(listOf(unpaid), emptyList(), emptyList(), today)),
+        )
     }
 }

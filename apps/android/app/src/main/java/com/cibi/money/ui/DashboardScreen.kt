@@ -50,7 +50,6 @@ import com.cibi.money.data.totalIncome
 import com.cibi.money.data.totalSpent
 import com.cibi.money.data.upcomingPayments
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 private val monthName = DateTimeFormatter.ofPattern("MMM")
@@ -113,8 +112,8 @@ fun DashboardScreen(
                 }
             }
         }
-        upcoming.groupBy { maxOf(YearMonth.from(it.dueOn), YearMonth.from(today)) }.forEach { (month, payments) ->
-            item { UpcomingMonth(month, payments, today, actions) }
+        if (upcoming.isNotEmpty()) {
+            item { UpcomingSection(upcoming, today, actions) }
         }
         if (live.isNotEmpty()) {
             item { HomeBudgets(categories, operations, actions.onBudgets) }

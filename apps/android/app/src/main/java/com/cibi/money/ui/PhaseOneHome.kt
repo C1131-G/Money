@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Card
+import com.cibi.money.data.Debt
 import com.cibi.money.data.EntryMode
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.balance
@@ -83,6 +84,7 @@ fun PhaseOneHome(
     var section by rememberSaveable { mutableStateOf<String?>(null) }
     // The add sheets open over whichever page is showing.
     var starting by remember { mutableStateOf<EntryStart?>(null) }
+    var settling by remember { mutableStateOf<Debt?>(null) }
     val stateHolder = rememberSaveableStateHolder()
     val submit: (suspend () -> Unit) -> Unit = { action -> submit(scope, onMessage, action) }
     val tabs = listOf("Home", "Entries", "Lending", "Invest", "More")
@@ -104,6 +106,10 @@ fun PhaseOneHome(
     val actions =
         HomeActions(
             onPay = payCard,
+            onPayDue = { due ->
+                due.card?.let { starting = EntryStart(EntryMode.TRANSFER, it.id, due.amountMinor) }
+                settling = due.debt
+            },
             onAccounts = { open("Accounts") },
             onCards = { open("Credit cards") },
             onBudgets = { open("Budgets") },
@@ -171,6 +177,11 @@ fun PhaseOneHome(
                                 else -> MoreHub(onOpen = { section = it })
                             }
                     }
+                }
+                settling?.let { debt ->
+                    SettleSheet(ownerId, debt, accounts, operations, onDismiss = { settling = null }, onSave = {
+                        submit { repository.saveOperation(it) }
+                    })
                 }
                 starting?.let { start ->
                     EntryEditor(

@@ -15,6 +15,7 @@ import com.cibi.money.data.EntryChoice
 import com.cibi.money.data.EntryMode
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
+import com.cibi.money.data.cardAvailable
 import com.cibi.money.data.cardBilledAmount
 import com.cibi.money.data.cardChoice
 import com.cibi.money.data.cardDueDate
@@ -47,10 +48,11 @@ private fun emiPicks(
             Pick(months.toString(), "$months month EMI", monthly)
         }
 
-/** How the add sheet opens. [payCardId] starts a payment of that card. */
+/** How the add sheet opens. [payCardId] starts a payment of that card, of [payMinor] when given. */
 data class EntryStart(
     val mode: EntryMode = EntryMode.SPEND,
     val payCardId: String? = null,
+    val payMinor: Long? = null,
 )
 
 /** What the sheet hands back. [newCategory] is a category to make first and give the entry. */
@@ -96,7 +98,7 @@ fun EntryEditor(
     val adjustment = existing?.kind?.startsWith("adjustment") == true
     var mode by remember(existing?.id) { mutableStateOf(existing?.let { entryMode(it.kind) } ?: start.mode) }
     var amount by remember(existing?.id) {
-        val suggested = if (bill > 0) bill else owed
+        val suggested = start.payMinor ?: if (bill > 0) bill else owed
         mutableStateOf(existing?.let { amountInput(it.amountMinor) } ?: if (suggested > 0) amountInput(suggested) else "")
     }
     // Only what was tapped here; everything else follows the last entry of this kind.
@@ -254,9 +256,19 @@ fun EntryEditor(
                 operations.filter { it.id != existing?.id },
             )
         }
+        val paying = cards.firstOrNull { it.id == to?.chosenCardId() }.takeIf { mode == EntryMode.TRANSFER && existing == null }
+        paying?.let { card ->
+            cardAvailable(card, operations)?.let { available ->
+                InsetGroup {
+                    ValueRow("${card.name} available now", formatAmountMinor(available))
+                    CellDivider()
+                    ValueRow("After this payment", formatAmountMinor(available + (amountMinor ?: 0)))
+                }
+            }
+        }
         InsetGroup {
             if (!adjustment) {
-                if (payCard != null && mode == EntryMode.TRANSFER && bill > 0 && bill != owed) {
+                if (payCard != null && start.payMinor == null && mode == EntryMode.TRANSFER && bill > 0 && bill != owed) {
                     PickRow(
                         "How much",
                         listOf(

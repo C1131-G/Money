@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Card
 import com.cibi.money.data.Operation
@@ -27,14 +26,11 @@ import com.cibi.money.data.cardDueDate
 import com.cibi.money.data.cardOwed
 import com.cibi.money.data.formatAmountMinor
 import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-
-private val fullMonth = DateTimeFormatter.ofPattern("MMMM")
 
 /** Where the home page can lead. */
 class HomeActions(
     val onPay: (Card) -> Unit,
+    val onPayDue: (UpcomingPayment) -> Unit,
     val onAccounts: () -> Unit,
     val onCards: () -> Unit,
     val onBudgets: () -> Unit,
@@ -78,11 +74,10 @@ private fun Figure(
     label: String,
     amountMinor: Long,
     modifier: Modifier,
-    amountStyle: TextStyle = MaterialTheme.typography.titleMedium,
 ) {
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
-        Text(formatAmountMinor(amountMinor), style = amountStyle, color = Color.White)
+        Text(formatAmountMinor(amountMinor), style = MaterialTheme.typography.titleMedium, color = Color.White)
     }
 }
 
@@ -120,44 +115,5 @@ fun CardDueRow(
             }
         }
         if (owed > 0) TintedButton(onClick = onPay) { Text("Pay") }
-    }
-}
-
-/** A month's total to pay in white on its own colour, then each thing in it by due date. */
-@Composable
-fun UpcomingMonth(
-    month: YearMonth,
-    payments: List<UpcomingPayment>,
-    today: LocalDate,
-    actions: HomeActions,
-) {
-    val name = month.format(fullMonth)
-    SectionHeader(if (month == YearMonth.from(today)) "Still to pay in $name" else "Coming up in $name")
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(Apple.cellShape)
-            .background(Brush.linearGradient(listOf(Color(0xFFB45309), Color(0xFFC2410C))))
-            .padding(20.dp),
-    ) {
-        Figure("Total to pay", payments.sumOf { it.amountMinor }, Modifier, MaterialTheme.typography.displaySmall)
-    }
-    Spacer(Modifier.height(12.dp))
-    InsetGroup {
-        payments.forEachIndexed { index, payment ->
-            if (index > 0) CellDivider()
-            val overdue = payment.dueOn.isBefore(today)
-            val date = readableDate(payment.dueOn.toString())
-            ValueRow(
-                payment.name,
-                value = formatAmountMinor(payment.amountMinor),
-                detail =
-                    (if (overdue) "Overdue since $date" else "Pay by $date") +
-                        if (payment.emiMinor > 0) " · EMI ${formatAmountMinor(payment.emiMinor)}" else "",
-                detailColor = if (overdue) Apple.colors.red else Apple.colors.secondaryLabel,
-                chevron = true,
-                onClick = if (payment.card != null) actions.onCards else actions.onLoans,
-            )
-        }
     }
 }

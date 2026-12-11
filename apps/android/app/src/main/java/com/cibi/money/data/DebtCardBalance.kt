@@ -166,15 +166,26 @@ private fun billedPart(
     return emiInstallment(operation.amountMinor, operation.emiMonths) * bills
 }
 
+/** One month's part of an EMI: the [number]th of the purchase's months. */
+data class EmiPart(
+    val number: Int,
+    val months: Int,
+    val amountMinor: Long,
+)
+
 /** The EMI parts that first appear on the bill made on [statement]. */
-fun emiOnStatement(
+fun emiParts(
     card: Card,
     operations: List<Operation>,
     statement: LocalDate,
-): Long =
+): List<EmiPart> =
     operations
         .filter { !it.deleted && it.cardId == card.id && it.emiMonths > 0 }
-        .sumOf { billedPart(card, it, statement) - billedPart(card, it, statement.minusDays(1)) }
+        .sortedBy { it.entryDate }
+        .mapNotNull {
+            val amount = billedPart(card, it, statement) - billedPart(card, it, statement.minusDays(1))
+            if (amount > 0) EmiPart(billsSoFar(card, it, statement), it.emiMonths, amount) else null
+        }
 
 fun cardBilledAmount(
     card: Card,
