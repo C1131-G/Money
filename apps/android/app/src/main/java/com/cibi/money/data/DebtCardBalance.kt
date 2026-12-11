@@ -166,6 +166,16 @@ private fun billedPart(
     return emiInstallment(operation.amountMinor, operation.emiMonths) * bills
 }
 
+/** The EMI parts that first appear on the bill made on [statement]. */
+fun emiOnStatement(
+    card: Card,
+    operations: List<Operation>,
+    statement: LocalDate,
+): Long =
+    operations
+        .filter { !it.deleted && it.cardId == card.id && it.emiMonths > 0 }
+        .sumOf { billedPart(card, it, statement) - billedPart(card, it, statement.minusDays(1)) }
+
 fun cardBilledAmount(
     card: Card,
     operations: List<Operation>,

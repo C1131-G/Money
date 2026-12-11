@@ -48,13 +48,15 @@ import com.cibi.money.data.spendingByCategory
 import com.cibi.money.data.spendingEntries
 import com.cibi.money.data.totalIncome
 import com.cibi.money.data.totalSpent
+import com.cibi.money.data.upcomingPayments
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 private val monthName = DateTimeFormatter.ofPattern("MMM")
 private const val SHOWN_ENTRIES = 10
 
-/** The home page: what you have, cards to pay, what is left in the budget, then accounts. */
+/** The home page: what you have, cards and what is due, what is left in the budget, then accounts. */
 @Composable
 fun DashboardScreen(
     accounts: List<Account>,
@@ -84,6 +86,7 @@ fun DashboardScreen(
     val trend = monthlySpending(filtered, today)
     val thisMonth = operations.filter { !it.deleted && Period.MONTH.includes(it.entryDate, today) }
     val ownCards = cards.filter { !it.deleted }
+    val upcoming = upcomingPayments(cards, debts, operations, today)
     val onCards = ownCards.sumOf { cardOwed(it, operations) }
     val youOwe = debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } + onCards
     val owedToYou = debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) }
@@ -109,6 +112,9 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+        upcoming.groupBy { maxOf(YearMonth.from(it.dueOn), YearMonth.from(today)) }.forEach { (month, payments) ->
+            item { UpcomingMonth(month, payments, today, actions) }
         }
         if (live.isNotEmpty()) {
             item { HomeBudgets(categories, operations, actions.onBudgets) }
