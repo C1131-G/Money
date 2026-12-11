@@ -23,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import com.cibi.money.data.Operation
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.investmentKinds
 import com.cibi.money.data.investmentTitle
+import java.time.LocalDate
 
 @Composable
 fun EntriesScreen(
@@ -60,7 +62,7 @@ fun EntriesScreen(
             receiptOperationId = null
         }
     var editing by remember { mutableStateOf<Operation?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var group by rememberSaveable { mutableStateOf(EntryGroup.DAILY) }
     var deleting by remember { mutableStateOf<Operation?>(null) }
     var search by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("all") }
@@ -73,9 +75,12 @@ fun EntriesScreen(
     val categoryNames = categories.associate { it.id to it.name }
     val debtNames = debts.associate { it.id to it.name }
     val cardNames = cards.associate { it.id to it.name }
+    val names = EntryNames(accountNames, categoryNames, debtNames, cardNames)
     val filtered =
         operations.filter { operation ->
             !operation.deleted &&
+                // Choosing an exact type, or searching, looks through everything.
+                (kind != "all" || search.isNotBlank() || operation.conflict || group.includes(operation)) &&
                 (kind == "all" || operation.kind == kind) &&
                 (accountId == "all" || operation.fromAccountId == accountId || operation.toAccountId == accountId) &&
                 (categoryId == "all" || operation.categoryId == categoryId) &&
@@ -93,8 +98,16 @@ fun EntriesScreen(
                         ).any { it.contains(search, ignoreCase = true) }
                 )
         }
-    val canAdd = accounts.any { it.archivedAt == null } && categories.any { it.archivedAt == null }
-    Page("Entries", "Every movement of money.", onAdd = { adding = true }, addEnabled = canAdd, addDescription = "Add entry") {
+    val days =
+        filtered
+            .sortedWith(compareByDescending<Operation> { it.entryDate }.thenByDescending { it.createdAt })
+            .groupBy { it.entryDate }
+            .toList()
+    Page("Entries", "Every movement of money.") {
+        item {
+            SegmentedControl(EntryGroup.entries.map { it.label }, group.ordinal, { group = EntryGroup.entries[it] })
+            Spacer(Modifier.height(8.dp))
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppleTextField(
@@ -149,46 +162,24 @@ fun EntriesScreen(
             Spacer(Modifier.height(12.dp))
         }
         if (filtered.isEmpty()) {
-            item { InsetGroup { NoteRow(if (canAdd) "No entries here. Tap + to add one." else "Add an account first.") } }
+            item { InsetGroup { NoteRow("No entries here. Tap + to add one.") } }
         }
-        items(filtered, key = { it.id }) { operation ->
+        items(days, key = { it.first }) { (date, entries) ->
+            SectionHeader(dayTitle(date))
             InsetGroup {
-                ValueRow(
-                    entryTitle(operation.kind),
-                    value = formatAmountMinor(operation.amountMinor),
-                    detail =
-                        listOfNotNull(
-                            readableDate(operation.entryDate),
-                            listOfNotNull(
-                                operation.fromAccountId?.let(accountNames::get),
-                                operation.toAccountId?.let(accountNames::get),
-                            ).joinToString(" → ").ifBlank { null },
-                            operation.categoryId?.let(categoryNames::get),
-                            operation.debtId?.let(debtNames::get),
-                            operation.cardId?.let(cardNames::get),
-                            operation.note.ifBlank { null },
-                        ).joinToString(" · "),
-                    onClick = { editing = operation },
-                )
-                EntryActions(
-                    operation.id,
-                    receipts,
-                    repository,
-                    submit,
-                    onPick = {
-                        receiptOperationId = operation.id
-                        pickReceipt.launch(arrayOf("image/*", "application/pdf"))
-                    },
-                    onDelete = { deleting = operation },
-                )
-                SyncRows(
-                    operation.pending,
-                    operation.conflict,
-                    onKeepMine = { submit { repository.resolveConflict(ownerId, "operation", operation.id, true) } },
-                    onUseCloud = { submit { repository.resolveConflict(ownerId, "operation", operation.id, false) } },
-                )
+                entries.forEachIndexed { index, operation ->
+                    if (index > 0) CellDivider(start = 64.dp)
+                    EntryRow(operation, names) { editing = operation }
+                    if (operation.conflict) {
+                        SyncRows(
+                            operation.pending,
+                            true,
+                            onKeepMine = { submit { repository.resolveConflict(ownerId, "operation", operation.id, true) } },
+                            onUseCloud = { submit { repository.resolveConflict(ownerId, "operation", operation.id, false) } },
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
         }
         if (legacy.isNotEmpty() && kind == "all" && search.isBlank()) {
             item { SectionHeader("Earlier history") }
@@ -205,26 +196,54 @@ fun EntriesScreen(
             item { SectionFooter("History only. These don't change your opening balances.") }
         }
     }
-    val phaseTwoEntry = editing?.takeIf { it.debtId != null || it.cardId != null }
-    val investment = editing?.takeIf { it.kind in investmentKinds }
-    investment?.let { entry ->
-        InvestmentEditor(ownerId, accounts, operations, entry, onDismiss = { editing = null }, onSave = {
-            submit { repository.saveOperation(it) }
-        })
-    }
-    if (adding || (editing != null && phaseTwoEntry == null && investment == null)) {
-        EntryEditor(ownerId, accounts, categories, debts, editing, onDismiss = {
-            adding = false
+    editing?.let { entry ->
+        val close = { editing = null }
+        val delete = {
             editing = null
-        }, onSave = { entry, person -> submit { repository.saveOperation(entry, person) } })
-    }
-    phaseTwoEntry?.let { entry ->
+            deleting = entry
+        }
+        val save: (Operation) -> Unit = { submit { repository.saveOperation(it) } }
+        val receiptList: @Composable () -> Unit = {
+            ReceiptList(entry.id, receipts, repository, submit, onPick = {
+                receiptOperationId = entry.id
+                pickReceipt.launch(arrayOf("image/*", "application/pdf"))
+            })
+        }
         val debt = debts.firstOrNull { it.id == entry.debtId }
         val card = cards.firstOrNull { it.id == entry.cardId }
-        if (debt != null || card != null) {
-            DebtCardEntryEditor(ownerId, debt, card, accounts, categories, entry, onDismiss = { editing = null }, onSave = {
-                submit { repository.saveOperation(it) }
-            })
+        when {
+            entry.kind in investmentKinds ->
+                InvestmentEditor(ownerId, accounts, operations, entry, close, save, onDelete = delete, extra = receiptList)
+            // Lending, borrowing and card interest are changed from the person's or card's own form.
+            entry.debtId != null || entry.kind == "card_interest" ->
+                if (debt != null || card != null) {
+                    DebtCardEntryEditor(
+                        ownerId,
+                        debt,
+                        card,
+                        accounts,
+                        categories,
+                        entry,
+                        close,
+                        save,
+                        onDelete = delete,
+                        extra = receiptList,
+                    )
+                }
+            else ->
+                EntryEditor(
+                    ownerId,
+                    accounts,
+                    categories,
+                    debts,
+                    cards,
+                    operations,
+                    entry,
+                    onDismiss = close,
+                    onSave = { draft -> submit { repository.save(draft) } },
+                    onDelete = delete,
+                    extra = receiptList,
+                )
         }
     }
     deleting?.let { operation ->
@@ -234,6 +253,34 @@ fun EntriesScreen(
             onDismiss = { deleting = null },
             onConfirm = { submit { repository.deleteOperation(operation) } },
         )
+    }
+}
+
+/** The parts of the list, so day to day spending is not mixed with lending and investments. */
+private enum class EntryGroup(
+    val label: String,
+) {
+    DAILY("Daily"),
+    LENDING("Lending"),
+    INVEST("Invest"),
+    ALL("All"),
+    ;
+
+    fun includes(operation: Operation) =
+        when (this) {
+            DAILY -> operation.debtId == null && operation.kind !in investmentKinds
+            LENDING -> operation.debtId != null
+            INVEST -> operation.kind in investmentKinds
+            ALL -> true
+        }
+}
+
+private fun dayTitle(date: String): String {
+    val today = LocalDate.now()
+    return when (date) {
+        today.toString() -> "Today"
+        today.minusDays(1).toString() -> "Yesterday"
+        else -> readableDate(date)
     }
 }
 

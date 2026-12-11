@@ -21,11 +21,6 @@ import java.util.concurrent.TimeUnit
 /** Stands for a Cash account to be made when the entry is saved. */
 const val NEW_CASH_ACCOUNT = "new-cash"
 
-data class NewPerson(
-    val name: String,
-    val defaulted: Boolean,
-)
-
 class MoneyRepository(
     private val context: Context,
     internal val database: MoneyDatabase,
@@ -207,10 +202,10 @@ class MoneyRepository(
         scheduleSync()
     }
 
-    /** [newPerson] first adds the person being lent to or borrowed from, as the entry's debt. */
+    /** [newPerson] is a name to add first, as the debt being lent to or borrowed from. */
     suspend fun saveOperation(
         operation: Operation,
-        newPerson: NewPerson? = null,
+        newPerson: String? = null,
     ) {
         if (newPerson == null && operation.toAccountId != NEW_CASH_ACCOUNT) return persistOperation(operation, false)
         database.withTransaction {
@@ -221,12 +216,11 @@ class MoneyRepository(
                         debtId,
                         operation.ownerId,
                         if (operation.kind == "lend") "lent" else "borrowed",
-                        newPerson.name.trim(),
+                        newPerson.trim(),
                         0,
                         operation.entryDate,
                         null,
                         pending = true,
-                        defaulted = newPerson.defaulted && operation.kind == "lend",
                     )
                 require(debt.name.length in 1..80)
                 dao.save(debt)

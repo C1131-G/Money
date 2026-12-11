@@ -17,6 +17,10 @@ Apply the SQL migrations in `supabase/migrations` to the linked project. The pha
 
 The Task SQL files in `supabase/migrations` are the shared project's existing migration history. They are included so the Supabase CLI can compare this repository with that project; they were already applied and were not run again during Cmon setup.
 
+## Adding and settling
+
+Home has one-tap buttons for spent, income, transfer, card payment, lend, borrow, settle, and invest, and a **+** button. The add sheet opens on the number pad with the account and category used last time already chosen. Choosing a credit card under **Paid with** records a card purchase; choosing one as the transfer target pays it. The bottom tabs are Home, Entries (daily spending kept apart from lending and investments), Lending, Invest, and More. On Lending, **Got money back** or **Pay back** opens with the full amount filled in. New cards default to bill day 25 and repay day 5.
+
 ## Phase 1 tracking
 
 Add bank, cash, and stored-balance wallet accounts with their actual balance today. Record categorized income, expenses, refunds, transfers, and balance adjustments. Every entry has an account and date; payment method and note are optional. Search and filter entries, edit or delete mistakes, rename or archive categories, and reconcile an account against its real balance.

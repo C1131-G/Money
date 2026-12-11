@@ -7,11 +7,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,19 +33,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.cibi.money.data.Card
+import com.cibi.money.data.EntryMode
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.balance
+import com.cibi.money.data.cardOwed
 import com.cibi.money.data.formatAmountMinor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Pages reached from the Money tab, in the groups they are listed under. */
-private val moneySections =
+/** Pages reached from the More tab, in the groups they are listed under. */
+private val moreSections =
     listOf(
-        "Where it is" to listOf("Accounts", "Investments", "Credit cards", "Debts and lending"),
+        "Where it is" to listOf("Accounts", "Credit cards"),
         "Plan ahead" to listOf("Budgets", "Savings goals", "Recurring bills"),
         "Records" to listOf("Reports", "Import statement", "Categories"),
+        "App" to listOf("Settings"),
     )
+
+private const val HOME = 0
+private const val ENTRIES = 1
+private const val LENDING = 2
+private const val INVEST = 3
+private const val MORE = 4
 
 @Composable
 fun PhaseOneHome(
@@ -66,45 +82,67 @@ fun PhaseOneHome(
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var section by rememberSaveable { mutableStateOf<String?>(null) }
+    // The add sheets open over whichever page is showing.
+    var starting by remember { mutableStateOf<EntryStart?>(null) }
+    var investing by remember { mutableStateOf(false) }
     val stateHolder = rememberSaveableStateHolder()
     val submit: (suspend () -> Unit) -> Unit = { action -> submit(scope, onMessage, action) }
-    val tabs = listOf("Home", "Entries", "Money", "Settings")
+    val tabs = listOf("Home", "Entries", "Lending", "Invest", "More")
     val icons =
         listOf(
             Icons.Rounded.Home,
             Icons.AutoMirrored.Rounded.ReceiptLong,
-            Icons.Rounded.AccountBalanceWallet,
-            Icons.Rounded.Settings,
+            Icons.Rounded.People,
+            Icons.AutoMirrored.Rounded.TrendingUp,
+            Icons.Rounded.Menu,
         )
     val back = { section = null }
-    BackHandler(enabled = tab != 0 || section != null) {
-        if (tab == 2 && section != null) section = null else tab = 0
+
+    fun open(page: String) {
+        tab = MORE
+        section = page
+    }
+    val payCard = { card: Card -> starting = EntryStart(EntryMode.TRANSFER, card.id) }
+    val actions =
+        HomeActions(
+            onStart = { starting = it },
+            onInvest = { investing = true },
+            onPayAnyCard = {
+                // The card with the largest balance, or the cards page when nothing is owed.
+                val card = cards.filter { !it.deleted && cardOwed(it, operations) > 0 }.maxByOrNull { cardOwed(it, operations) }
+                if (card != null) payCard(card) else open("Credit cards")
+            },
+            onPay = payCard,
+            onAccounts = { open("Accounts") },
+            onCards = { open("Credit cards") },
+            onLending = { tab = LENDING },
+            onInvestments = { tab = INVEST },
+        )
+    val canAdd = accounts.any { !it.deleted && it.archivedAt == null }
+    val showAdd = canAdd && (tab == HOME || tab == ENTRIES)
+    BackHandler(enabled = tab != HOME || section != null) {
+        if (tab == MORE && section != null) section = null else tab = HOME
     }
     Scaffold { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             CompositionLocalProvider(
-                LocalBottomBarInset provides 84.dp,
+                // The add button needs its own room above the tab bar.
+                LocalBottomBarInset provides if (showAdd) 156.dp else 84.dp,
                 LocalPageMessage provides message,
                 LocalAccountBalances provides accounts.associate { it.id to formatAmountMinor(balance(it, operations)) },
             ) {
-                stateHolder.SaveableStateProvider("$tab:${if (tab == 2) section else null}") {
+                stateHolder.SaveableStateProvider("$tab:${if (tab == MORE) section else null}") {
                     when (tab) {
-                        0 ->
-                            DashboardScreen(accounts, categories, debts, cards, operations, legacy, onAdd = { tab = 1 }, onAccounts = {
-                                tab = 2
-                                section = "Accounts"
-                            }, onInvestments = {
-                                tab = 2
-                                section = "Investments"
-                            })
-                        1 -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
-                        2 ->
+                        HOME -> DashboardScreen(accounts, categories, debts, cards, operations, legacy, actions)
+                        ENTRIES -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
+                        LENDING ->
+                            DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit, actions.onStart)
+                        INVEST -> InvestmentsScreen(ownerId, accounts, operations, repository, submit)
+                        else ->
                             when (section) {
                                 "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit, back)
-                                "Credit cards" -> CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit, back)
-                                "Debts and lending" ->
-                                    DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit, back)
-                                "Investments" -> InvestmentsScreen(ownerId, accounts, operations, repository, submit, back)
+                                "Credit cards" ->
+                                    CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit, payCard, back)
                                 "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit, back)
                                 "Savings goals" ->
                                     SavingsScreen(
@@ -135,10 +173,41 @@ fun PhaseOneHome(
                                 "Import statement" ->
                                     StatementImportScreen(ownerId, accounts, cards, categories, operations, repository, submit, back)
                                 "Categories" -> CategoriesScreen(ownerId, categories, repository, submit, back)
-                                else -> MoneyHub(onOpen = { section = it })
+                                "Settings" ->
+                                    SettingsScreen(ownerId, repository, busy, lockEnabled, onSignOut, onLockChanged, onMessage, back)
+                                else -> MoreHub(onOpen = { section = it })
                             }
-                        else -> SettingsScreen(ownerId, repository, busy, lockEnabled, onSignOut, onLockChanged, onMessage)
                     }
+                }
+                starting?.let { start ->
+                    EntryEditor(
+                        ownerId,
+                        accounts,
+                        categories,
+                        debts,
+                        cards,
+                        operations,
+                        null,
+                        onDismiss = { starting = null },
+                        onSave = { draft -> submit { repository.save(draft) } },
+                        start = start,
+                    )
+                }
+                if (investing) {
+                    InvestmentEditor(ownerId, accounts, operations, null, onDismiss = { investing = false }, onSave = {
+                        submit { repository.saveOperation(it) }
+                    })
+                }
+            }
+            if (showAdd) {
+                FloatingActionButton(
+                    onClick = { starting = EntryStart() },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = CircleShape,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 92.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add entry")
                 }
             }
             GlassTabBar(
@@ -146,7 +215,7 @@ fun PhaseOneHome(
                 icons = icons,
                 selected = tab,
                 onSelect = {
-                    // Tapping the open Money tab again returns to its list.
+                    // Tapping the open More tab again returns to its list.
                     if (it == tab) section = null
                     tab = it
                 },
@@ -172,9 +241,9 @@ private fun submit(
 }
 
 @Composable
-private fun MoneyHub(onOpen: (String) -> Unit) {
-    Page("Money", "Accounts, plans and records.") {
-        moneySections.forEach { (title, pages) ->
+private fun MoreHub(onOpen: (String) -> Unit) {
+    Page("More", "Accounts, plans, records and settings.") {
+        moreSections.forEach { (title, pages) ->
             item {
                 SectionHeader(title)
                 InsetGroup {

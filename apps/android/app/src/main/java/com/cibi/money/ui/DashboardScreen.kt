@@ -54,7 +54,7 @@ import java.time.format.DateTimeFormatter
 private val monthName = DateTimeFormatter.ofPattern("MMM")
 private const val SHOWN_ENTRIES = 10
 
-/** The home page: what you have, this month, and what is owed. Everything else is under More details. */
+/** The home page: what you have, one tap to record anything, then cards and lending. */
 @Composable
 fun DashboardScreen(
     accounts: List<Account>,
@@ -63,9 +63,7 @@ fun DashboardScreen(
     cards: List<Card>,
     operations: List<Operation>,
     legacy: List<LegacyEntry>,
-    onAdd: () -> Unit,
-    onAccounts: () -> Unit,
-    onInvestments: () -> Unit,
+    actions: HomeActions,
 ) {
     var period by rememberSaveable { mutableStateOf(Period.MONTH) }
     var accountId by rememberSaveable { mutableStateOf("all") }
@@ -94,39 +92,51 @@ fun DashboardScreen(
 
     Page("Cmon", "Your money today.") {
         item {
-            InsetGroup {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Available across accounts", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
-                    Text(
-                        formatAmountMinor(available),
-                        style = MaterialTheme.typography.displaySmall,
-                    )
+            BalanceCard(available, totalIncome(thisMonth), totalSpent(thisMonth))
+            Spacer(Modifier.height(12.dp))
+            if (live.isEmpty()) {
+                PrimaryButton(onClick = actions.onAccounts, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
+                SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
+            } else {
+                QuickActions(actions)
+            }
+        }
+        if (open.isNotEmpty()) {
+            item {
+                SectionHeader("Accounts")
+                InsetGroup {
+                    open.forEachIndexed { index, account ->
+                        if (index > 0) CellDivider()
+                        ValueRow(
+                            account.name,
+                            formatAmountMinor(balance(account, operations)),
+                            chevron = true,
+                            onClick = actions.onAccounts,
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton(onClick = if (live.isEmpty()) onAccounts else onAdd, modifier = Modifier.fillMaxWidth()) {
-                Text(if (live.isEmpty()) "Add account" else "Record money movement")
-            }
-            if (live.isEmpty()) {
-                SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
+        }
+        val ownCards = cards.filter { !it.deleted }
+        if (ownCards.isNotEmpty()) {
+            item {
+                SectionHeader("Credit cards")
+                InsetGroup {
+                    ownCards.forEachIndexed { index, card ->
+                        if (index > 0) CellDivider()
+                        CardDueRow(card, operations, today, onOpen = actions.onCards, onPay = { actions.onPay(card) })
+                    }
+                }
             }
         }
         item {
-            SectionHeader("This month")
+            SectionHeader("Lending and investments")
             InsetGroup {
-                ValueRow("Income", formatAmountMinor(totalIncome(thisMonth)))
+                ValueRow("To get back", formatAmountMinor(owedToYou), chevron = true, onClick = actions.onLending)
                 CellDivider()
-                ValueRow("Spent", formatAmountMinor(totalSpent(thisMonth)))
-            }
-        }
-        item {
-            SectionHeader("Overall")
-            InsetGroup {
-                ValueRow("You owe", formatAmountMinor(youOwe))
+                ValueRow("You owe", formatAmountMinor(youOwe), chevron = true, onClick = actions.onLending)
                 CellDivider()
-                ValueRow("Owed to you", formatAmountMinor(owedToYou))
-                CellDivider()
-                ValueRow("Invested", formatAmountMinor(invested(operations)), chevron = true, onClick = onInvestments)
+                ValueRow("Invested", formatAmountMinor(invested(operations)), chevron = true, onClick = actions.onInvestments)
             }
             Spacer(Modifier.height(16.dp))
             InsetGroup { ActionCell(if (details) "Hide details" else "More details", { details = !details }) }
@@ -200,25 +210,13 @@ fun DashboardScreen(
                 SectionHeader("Last 6 months")
                 InsetGroup { MonthColumns(trend.map { it.first.format(monthName) to it.second }) }
             }
-            if (open.isNotEmpty()) {
-                item {
-                    SectionHeader("Accounts")
-                    InsetGroup {
-                        val largest = maxOf(open.maxOf { balance(it, operations) }, 1)
-                        open.forEach { account ->
-                            val amount = balance(account, operations)
-                            BarRow(account.name, amount, amount.toFloat() / largest)
-                        }
-                    }
-                }
-            }
             item {
                 val total = invested(operations)
                 SectionHeader("Investments by type")
                 InsetGroup {
                     investmentTypes.forEach { (type, title) ->
                         val amount = invested(operations, type)
-                        BarRow(title, amount, amount.toFloat() / maxOf(total, 1), onClick = onInvestments)
+                        BarRow(title, amount, amount.toFloat() / maxOf(total, 1), onClick = actions.onInvestments)
                     }
                 }
             }

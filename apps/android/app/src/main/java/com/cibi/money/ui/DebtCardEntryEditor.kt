@@ -30,9 +30,8 @@ fun DebtCardEntryEditor(
     existing: Operation?,
     onDismiss: () -> Unit,
     onSave: (Operation) -> Unit,
-    startKind: String? = null,
-    startAmountMinor: Long? = null,
     onDelete: (() -> Unit)? = null,
+    extra: @Composable () -> Unit = {},
 ) {
     val kinds =
         when {
@@ -52,10 +51,9 @@ fun DebtCardEntryEditor(
                 )
             else -> listOf("borrow" to "Borrow more", "debt_payment" to "Repay", "debt_interest_charge" to "Interest charge")
         }
-    var kind by remember(existing?.id, debt?.id, card?.id) { mutableStateOf(existing?.kind ?: startKind ?: kinds.first().first) }
+    var kind by remember(existing?.id, debt?.id, card?.id) { mutableStateOf(existing?.kind ?: kinds.first().first) }
     var amount by remember(existing?.id) {
-        val minor = existing?.amountMinor ?: startAmountMinor
-        mutableStateOf(minor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "")
+        mutableStateOf(existing?.let { BigDecimal.valueOf(it.amountMinor, 2).toPlainString() } ?: "")
     }
     var accountId by remember(existing?.id) { mutableStateOf(existing?.fromAccountId ?: existing?.toAccountId) }
     var categoryId by remember(existing?.id) { mutableStateOf(existing?.categoryId) }
@@ -187,5 +185,6 @@ fun DebtCardEntryEditor(
         if (parsedDate == null || parsedDate.isAfter(LocalDate.now())) {
             SectionFooter("Choose a date up to today.", color = Apple.colors.red)
         }
+        extra()
     }
 }

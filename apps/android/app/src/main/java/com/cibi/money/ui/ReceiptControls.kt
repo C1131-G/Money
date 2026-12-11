@@ -3,15 +3,9 @@
 package com.cibi.money.ui
 
 import android.content.Intent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,27 +18,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Receipt
 
-/** The foot of an entry: its receipts, then icons to attach one or delete the entry. */
+/** The receipts of one entry, inside its edit sheet, with a row to attach another. */
 @Composable
-fun EntryActions(
+fun ReceiptList(
     operationId: String,
     receipts: List<Receipt>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
     onPick: () -> Unit,
-    onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
     var removing by remember { mutableStateOf<Receipt?>(null) }
     val active = receipts.filter { it.operationId == operationId && it.state !in setOf("delete", "cancel") }
-    Column {
-        active.forEach { receipt ->
-            CellDivider()
+    InsetGroup {
+        active.forEachIndexed { index, receipt ->
+            if (index > 0) CellDivider()
             CellRow(
                 onClick = {
                     submit {
@@ -79,16 +71,10 @@ fun EntryActions(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
-            // Up to three receipts for one entry.
-            if (active.size < 3) {
-                IconButton(onClick = onPick) {
-                    Icon(Icons.Rounded.AttachFile, contentDescription = "Attach receipt", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete entry", tint = Apple.colors.red)
-            }
+        // Up to three receipts for one entry.
+        if (active.size < 3) {
+            if (active.isNotEmpty()) CellDivider()
+            ActionCell("Attach receipt", onPick)
         }
     }
     removing?.let { receipt ->

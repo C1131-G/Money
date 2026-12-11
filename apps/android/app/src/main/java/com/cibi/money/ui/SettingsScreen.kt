@@ -45,8 +45,9 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onLockChanged: (Boolean) -> Unit,
     onMessage: (String?) -> Unit,
+    onBack: () -> Unit,
 ) {
-    Page("Settings", "Your space, your records.") {
+    Page("Settings", "Your space, your records.", onBack = onBack) {
         item { DataSection(ownerId, repository, busy, onMessage) }
         item {
             SectionHeader("Security")

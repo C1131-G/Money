@@ -2,9 +2,16 @@
 
 package com.cibi.money.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Category
 import com.cibi.money.data.Debt
+import com.cibi.money.data.EntryMode
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
 import com.cibi.money.data.debtBreakdown
@@ -26,6 +34,7 @@ import com.cibi.money.data.parseSignedAmountMinor
 import java.math.BigDecimal
 import java.time.LocalDate
 
+/** Lending and borrowing: who owes what, with settling up one tap away. */
 @Composable
 fun DebtsScreen(
     ownerId: String,
@@ -35,49 +44,47 @@ fun DebtsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
-    onBack: () -> Unit,
+    onStart: (EntryStart) -> Unit,
 ) {
-    var lending by rememberSaveable { mutableStateOf(false) }
+    var lending by rememberSaveable { mutableStateOf(true) }
     var showSettled by rememberSaveable { mutableStateOf(false) }
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Debt?>(null) }
     var recording by remember { mutableStateOf<Debt?>(null) }
-    // A movement opened from its own button, with the type and the full amount filled in.
-    var settling by remember { mutableStateOf<Pair<Debt, String>?>(null) }
+    var settling by remember { mutableStateOf<Debt?>(null) }
     var changing by remember { mutableStateOf<Pair<Debt, Operation>?>(null) }
     var removing by remember { mutableStateOf<Operation?>(null) }
     var deleting by remember { mutableStateOf<Debt?>(null) }
+
+    fun owed(lent: Boolean) =
+        formatAmountMinor(debts.filter { !it.deleted && (it.kind == "lent") == lent }.sumOf { outstanding(it, operations) })
     val side = debts.filter { (it.kind == "lent") == lending }
-    val live = side.filter { !it.deleted }
     // Nothing left to pay or to get back: it leaves the list, and its history is kept.
     val (settled, open) =
         side
             .filter { !it.deleted || it.pending }
-            .sortedWith(compareBy<Debt> { it.kind }.thenByDescending { outstanding(it, operations) })
+            .sortedByDescending { outstanding(it, operations) }
             .partition { !it.deleted && !it.pending && !it.conflict && outstanding(it, operations) <= 0 }
 
-    fun total(rows: List<Debt>) = formatAmountMinor(rows.sumOf { outstanding(it, operations) })
-    Page("Debts and lending", "What you owe and what is owed to you.", onBack = onBack, onAdd = {
-        creating = true
-    }, addDescription = "Add debt") {
+    Page("Lending", "Money with others, and money you owe.", onAdd = { creating = true }, addDescription = "Add an old balance") {
         item {
-            SegmentedControl(listOf("Borrowed", "Lent"), if (lending) 1 else 0, { lending = it == 1 })
-            Spacer(Modifier.height(12.dp))
-            InsetGroup {
-                if (lending) {
-                    ValueRow("Still out", total(live))
-                    CellDivider()
-                    ValueRow("Default, not coming back", total(live.filter { it.defaulted }))
-                    CellDivider()
-                    ValueRow("Expected back", total(live.filter { !it.defaulted }))
-                } else {
-                    ValueRow("From people", total(live.filter { it.kind == "borrowed" }))
-                    CellDivider()
-                    ValueRow("Loans", total(live.filter { it.kind == "loan" }))
-                    CellDivider()
-                    ValueRow("You owe in all", total(live))
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(onClick = {
+                    lending = true
+                    onStart(EntryStart(EntryMode.LEND))
+                }, modifier = Modifier.weight(1f)) { Text("I lent") }
+                TintedButton(onClick = {
+                    lending = false
+                    onStart(EntryStart(EntryMode.BORROW))
+                }, modifier = Modifier.weight(1f).height(52.dp)) { Text("I borrowed") }
             }
+            Spacer(Modifier.height(12.dp))
+            SegmentedControl(
+                listOf("Get back ${owed(true)}", "To pay ${owed(false)}"),
+                if (lending) 0 else 1,
+                { lending = it == 0 },
+            )
             Spacer(Modifier.height(12.dp))
         }
         if (open.isEmpty()) {
@@ -87,79 +94,17 @@ fun DebtsScreen(
             }
         }
         items(if (showSettled) open + settled else open, key = { it.id }) { debt ->
-            val remaining = outstanding(debt, operations)
-            val breakdown = debtBreakdown(debt, operations)
-            val overdue = !debt.defaulted && debt.dueOn?.let { remaining > 0 && it < LocalDate.now().toString() } == true
-            val own = operations.filter { !it.deleted && it.debtId == debt.id }
-            val payments =
-                own
-                    .filter { it.kind == if (debt.kind == "lent") "debt_collection" else "debt_payment" }
-                    .sortedBy { it.entryDate }
-            InsetGroup {
-                ValueRow(
-                    debt.name,
-                    value = formatAmountMinor(remaining),
-                    detail =
-                        listOfNotNull(
-                            debt.kind.replaceFirstChar { it.uppercase() },
-                            "Default".takeIf { debt.defaulted },
-                            "Settled".takeIf { remaining <= 0 },
-                            debt.dueOn?.let { "${if (overdue) "Overdue" else "Due"} ${readableDate(it)}" },
-                        ).joinToString(" · "),
-                    detailColor = if (overdue || debt.defaulted) Apple.colors.red else Apple.colors.secondaryLabel,
-                    chevron = !debt.deleted,
-                    onClick = if (debt.deleted) null else ({ editing = debt }),
-                )
-                if (breakdown.interestMinor != 0L) {
-                    CellDivider()
-                    ValueRow("Principal", formatAmountMinor(breakdown.principalMinor))
-                    CellDivider()
-                    ValueRow("Interest", formatAmountMinor(breakdown.interestMinor))
-                }
-                if (payments.isNotEmpty()) {
-                    val added = own.filter { it.kind == "borrow" || it.kind == "lend" }.sumOf { it.amountMinor }
-                    CellDivider()
-                    ValueRow("Total", formatAmountMinor(debt.openingMinor + added))
-                    CellDivider()
-                    ValueRow(
-                        if (debt.kind == "lent") "Returned" else "Paid",
-                        formatAmountMinor(payments.sumOf { it.amountMinor }),
-                    )
-                    payments.forEach { payment ->
-                        val account = accounts.firstOrNull { it.id == payment.fromAccountId || it.id == payment.toAccountId }
-                        val method = payment.paymentMethod ?: account?.kind
-                        CellDivider()
-                        ValueRow(
-                            readableDate(payment.entryDate),
-                            value = formatAmountMinor(payment.amountMinor),
-                            detail =
-                                listOfNotNull(
-                                    method?.let { if (it == "cash") "Cash by hand" else "Bank" },
-                                    payment.note.ifBlank { null },
-                                ).joinToString(" · "),
-                            chevron = !debt.deleted,
-                            onClick = if (debt.deleted) null else ({ changing = debt to payment }),
-                        )
-                    }
-                }
-                val lost = own.filter { it.kind == "debt_writeoff" }
-                if (lost.isNotEmpty()) {
-                    CellDivider()
-                    ValueRow("Written off", formatAmountMinor(lost.sumOf { it.amountMinor }))
-                }
-                if (debt.note.isNotBlank()) {
-                    CellDivider()
-                    NoteRow(debt.note)
-                }
-                if (!debt.deleted) {
-                    if (remaining > 0) {
-                        CellDivider()
-                        val kind = if (debt.kind == "lent") "debt_collection" else "debt_payment"
-                        ActionCell(if (debt.kind == "lent") "Money returned" else "Pay back", { settling = debt to kind })
-                    }
-                    CellDivider()
-                    ActionCell("Record movement", { recording = debt })
-                }
+            DebtCard(
+                debt,
+                accounts,
+                operations,
+                expanded = openId == debt.id,
+                onToggle = { openId = if (openId == debt.id) null else debt.id },
+                onSettle = { settling = debt },
+                onPayment = { changing = debt to it },
+                onMovement = { recording = debt },
+                onEdit = { editing = debt },
+            ) {
                 SyncRows(
                     debt.pending,
                     debt.conflict,
@@ -176,7 +121,7 @@ fun DebtsScreen(
                 }
             }
         }
-        item { SectionFooter("Opening amounts leave your bank and cash balances unchanged.") }
+        item { SectionFooter("Use + for money already owed before you started tracking. It leaves your balances unchanged.") }
     }
     if (creating) {
         DebtEditor(
@@ -205,24 +150,15 @@ fun DebtsScreen(
             },
         )
     }
+    settling?.let { debt ->
+        SettleSheet(ownerId, debt, accounts, operations, onDismiss = { settling = null }, onSave = {
+            submit { repository.saveOperation(it) }
+        })
+    }
     recording?.let { debt ->
         DebtCardEntryEditor(ownerId, debt, null, accounts, categories, null, onDismiss = { recording = null }, onSave = {
             submit { repository.saveOperation(it) }
         })
-    }
-    settling?.let { (debt, kind) ->
-        DebtCardEntryEditor(
-            ownerId,
-            debt,
-            null,
-            accounts,
-            categories,
-            null,
-            onDismiss = { settling = null },
-            onSave = { submit { repository.saveOperation(it) } },
-            startKind = kind,
-            startAmountMinor = outstanding(debt, operations),
-        )
     }
     changing?.let { (debt, payment) ->
         DebtCardEntryEditor(
@@ -242,8 +178,8 @@ fun DebtsScreen(
     }
     removing?.let { payment ->
         ConfirmDeleteDialog(
-            "Delete this payment?",
-            "The amount goes back to what is still owed.",
+            "Delete this entry?",
+            "What is still owed changes back.",
             onDismiss = { removing = null },
             onConfirm = { submit { repository.deleteOperation(payment) } },
         )
@@ -257,6 +193,105 @@ fun DebtsScreen(
         )
     }
 }
+
+/** One person: what is left and a Settle button. Tapping the name opens the history. */
+@Composable
+private fun DebtCard(
+    debt: Debt,
+    accounts: List<Account>,
+    operations: List<Operation>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSettle: () -> Unit,
+    onPayment: (Operation) -> Unit,
+    onMovement: () -> Unit,
+    onEdit: () -> Unit,
+    footer: @Composable () -> Unit,
+) {
+    val lent = debt.kind == "lent"
+    val remaining = outstanding(debt, operations)
+    val breakdown = debtBreakdown(debt, operations)
+    val overdue = !debt.defaulted && debt.dueOn?.let { remaining > 0 && it < LocalDate.now().toString() } == true
+    val history = operations.filter { !it.deleted && it.debtId == debt.id }.sortedByDescending { it.entryDate }
+    InsetGroup {
+        CellRow(onClick = onToggle) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(debt.name, style = MaterialTheme.typography.titleMedium)
+                val detail =
+                    listOfNotNull(
+                        "Loan".takeIf { debt.kind == "loan" },
+                        "Default".takeIf { debt.defaulted },
+                        "Settled".takeIf { remaining <= 0 },
+                        debt.dueOn?.let { "${if (overdue) "Overdue" else "Due"} ${readableDate(it)}" },
+                        if (expanded) "Hide history" else "History",
+                    ).joinToString(" · ")
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (overdue || debt.defaulted) Apple.colors.red else Apple.colors.secondaryLabel,
+                )
+            }
+            Text(formatAmountMinor(remaining), style = MaterialTheme.typography.titleMedium)
+        }
+        if (!debt.deleted && remaining > 0) {
+            TintedButton(onClick = onSettle, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                Text(if (lent) "Got money back" else "Pay back")
+            }
+        }
+        Reveal(expanded && !debt.deleted) {
+            Column {
+                if (breakdown.interestMinor != 0L) {
+                    CellDivider()
+                    ValueRow("Principal", formatAmountMinor(breakdown.principalMinor))
+                    CellDivider()
+                    ValueRow("Interest", formatAmountMinor(breakdown.interestMinor))
+                }
+                if (debt.openingMinor > 0) {
+                    CellDivider()
+                    ValueRow("Opening amount", formatAmountMinor(debt.openingMinor))
+                }
+                history.forEach { entry ->
+                    val account = accounts.firstOrNull { it.id == entry.fromAccountId || it.id == entry.toAccountId }
+                    val repayment = entry.kind == "debt_collection" || entry.kind == "debt_payment"
+                    val method = entry.paymentMethod ?: account?.kind
+                    CellDivider()
+                    ValueRow(
+                        debtEntryTitle(entry.kind),
+                        value = formatAmountMinor(entry.amountMinor),
+                        detail =
+                            listOfNotNull(
+                                readableDate(entry.entryDate),
+                                account?.name ?: method?.takeIf { repayment }?.let { if (it == "cash") "Cash by hand" else "Bank" },
+                                entry.note.ifBlank { null },
+                            ).joinToString(" · "),
+                        chevron = true,
+                        onClick = { onPayment(entry) },
+                    )
+                }
+                if (debt.note.isNotBlank()) {
+                    CellDivider()
+                    NoteRow(debt.note)
+                }
+                CellDivider()
+                ActionCell(if (lent) "Lend more, interest or write off" else "Borrow more or interest", onMovement)
+                CellDivider()
+                ActionCell("Edit name, due date or note", onEdit)
+            }
+        }
+        footer()
+    }
+}
+
+private fun debtEntryTitle(kind: String) =
+    when (kind) {
+        "lend" -> "Lent"
+        "borrow" -> "Borrowed"
+        "debt_collection" -> "Got back"
+        "debt_payment" -> "Paid back"
+        "debt_interest_received" -> "Interest received"
+        "debt_interest_charge" -> "Interest charged"
+        else -> entryTitle(kind)
+    }
 
 @Composable
 private fun DebtEditor(
@@ -276,7 +311,7 @@ private fun DebtEditor(
     var defaulted by remember(existing?.id) { mutableStateOf(existing?.defaulted ?: false) }
     val openingMinor = parseSignedAmountMinor(opening)
     EditSheet(
-        title = if (existing == null) "Add debt or lending" else "Edit details",
+        title = if (existing == null) "Add an old balance" else "Edit details",
         saveEnabled =
             name.trim().length in 1..80 &&
                 openingMinor != null &&

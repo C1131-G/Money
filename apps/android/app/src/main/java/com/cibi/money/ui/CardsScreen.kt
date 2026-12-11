@@ -27,6 +27,9 @@ import com.cibi.money.data.parseSignedAmountMinor
 import java.math.BigDecimal
 import java.time.LocalDate
 
+private const val DEFAULT_BILL_DAY = 25
+private const val DEFAULT_REPAY_DAY = 5
+
 @Composable
 fun CardsScreen(
     ownerId: String,
@@ -36,6 +39,7 @@ fun CardsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
+    onPay: (Card) -> Unit,
     onBack: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
@@ -54,7 +58,7 @@ fun CardsScreen(
                 ValueRow(
                     card.name,
                     value = formatAmountMinor(cardOwed(card, operations)),
-                    detail = "Statement day ${card.statementDay} · Payment day ${card.dueDay}",
+                    detail = "Bill on day ${card.statementDay} · Repay by day ${card.dueDay}",
                     chevron = !card.deleted,
                     onClick = if (card.deleted) null else ({ editing = card }),
                 )
@@ -69,7 +73,9 @@ fun CardsScreen(
                 ValueRow("This cycle", formatAmountMinor(cardCycleSpending(card, operations, today)))
                 if (!card.deleted) {
                     CellDivider()
-                    ActionCell("Record movement", { recording = card })
+                    ActionCell("Pay this card", { onPay(card) })
+                    CellDivider()
+                    ActionCell("Refund or interest", { recording = card })
                 }
                 SyncRows(
                     card.pending,
@@ -123,8 +129,8 @@ private fun CardEditor(
     var opening by remember(existing?.id) {
         mutableStateOf(existing?.openingOwedMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00")
     }
-    var statement by remember(existing?.id) { mutableStateOf((existing?.statementDay ?: 5).toString()) }
-    var due by remember(existing?.id) { mutableStateOf((existing?.dueDay ?: 25).toString()) }
+    var statement by remember(existing?.id) { mutableStateOf((existing?.statementDay ?: DEFAULT_BILL_DAY).toString()) }
+    var due by remember(existing?.id) { mutableStateOf((existing?.dueDay ?: DEFAULT_REPAY_DAY).toString()) }
     val openingMinor = parseSignedAmountMinor(opening)
     val statementDay = statement.toIntOrNull()
     val dueDay = due.toIntOrNull()
@@ -142,8 +148,8 @@ private fun CardEditor(
     ) {
         SheetField(name, { name = it }, "Card name")
         SheetField(opening, { opening = it }, "Opening owed (₹)", KeyboardType.Decimal)
-        SheetField(statement, { statement = it }, "Statement day (1–31)", KeyboardType.Number)
-        SheetField(due, { due = it }, "Payment due day (1–31)", KeyboardType.Number)
+        SheetField(statement, { statement = it }, "Bill day (1–31)", KeyboardType.Number)
+        SheetField(due, { due = it }, "Repay by day (1–31)", KeyboardType.Number)
         if (existing != null) SectionFooter("Change the opening amount only if setup was wrong.")
     }
 }

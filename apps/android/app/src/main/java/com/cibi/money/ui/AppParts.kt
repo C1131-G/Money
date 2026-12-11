@@ -448,7 +448,8 @@ fun SheetField(
 
 /**
  * A bottom sheet for creating and editing: close on the left, delete (when offered)
- * and save on the right. The caller decides when saving also closes the sheet.
+ * and save on the right, with [saveLabel] adding a large save button at the foot.
+ * The caller decides when saving also closes the sheet.
  */
 @Composable
 fun EditSheet(
@@ -457,6 +458,7 @@ fun EditSheet(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    saveLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -496,6 +498,9 @@ fun EditSheet(
                 }
             }
             content()
+            if (saveLabel != null) {
+                PrimaryButton(onClick = onSave, enabled = saveEnabled, modifier = Modifier.fillMaxWidth()) { Text(saveLabel) }
+            }
             Spacer(Modifier.height(16.dp))
         }
     }

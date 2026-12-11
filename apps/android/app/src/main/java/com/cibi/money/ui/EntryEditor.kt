@@ -7,190 +7,273 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.input.KeyboardType
 import com.cibi.money.data.Account
+import com.cibi.money.data.Card
 import com.cibi.money.data.Category
 import com.cibi.money.data.Debt
-import com.cibi.money.data.NewPerson
+import com.cibi.money.data.EntryChoice
+import com.cibi.money.data.EntryMode
+import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
-import com.cibi.money.data.investmentKind
-import com.cibi.money.data.investmentTypes
+import com.cibi.money.data.cardBilledAmount
+import com.cibi.money.data.cardChoice
+import com.cibi.money.data.cardOwed
+import com.cibi.money.data.chosenCardId
+import com.cibi.money.data.entryChoice
+import com.cibi.money.data.entryMode
+import com.cibi.money.data.formatAmountMinor
+import com.cibi.money.data.lastChoice
+import com.cibi.money.data.outstanding
 import com.cibi.money.data.parseAmountMinor
-import java.math.BigDecimal
+import com.cibi.money.data.withChoice
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-private const val NEW_PERSON = "new-person"
+private const val NEW = "new"
 
+/** How the add sheet opens. [payCardId] starts a payment of that card. */
+data class EntryStart(
+    val mode: EntryMode = EntryMode.SPEND,
+    val payCardId: String? = null,
+)
+
+/** What the sheet hands back. [newCategory] is a category to make first and give the entry. */
+data class EntryDraft(
+    val operation: Operation,
+    val newPerson: String? = null,
+    val newCategory: String? = null,
+)
+
+suspend fun MoneyRepository.save(draft: EntryDraft) {
+    val name = draft.newCategory
+    if (name == null) {
+        saveOperation(draft.operation, draft.newPerson)
+    } else {
+        val kind = if (draft.operation.kind == "income") "income" else "expense"
+        saveOperation(draft.operation.copy(categoryId = addCategory(draft.operation.ownerId, name, kind)))
+    }
+}
+
+/**
+ * One screen to add or change money spent, received, moved, lent or borrowed: the amount, then a
+ * tap for each choice. A new entry starts with what was chosen last time.
+ */
 @Composable
 fun EntryEditor(
     ownerId: String,
     accounts: List<Account>,
     categories: List<Category>,
     debts: List<Debt>,
+    cards: List<Card>,
+    operations: List<Operation>,
     existing: Operation?,
     onDismiss: () -> Unit,
-    onSave: (Operation, NewPerson?) -> Unit,
+    onSave: (EntryDraft) -> Unit,
+    start: EntryStart = EntryStart(),
+    onDelete: (() -> Unit)? = null,
+    extra: @Composable () -> Unit = {},
 ) {
-    var kind by remember(existing?.id) { mutableStateOf(existing?.kind ?: "expense") }
-    var amount by remember(existing?.id) { mutableStateOf(existing?.let { BigDecimal.valueOf(it.amountMinor, 2).toPlainString() } ?: "") }
-    var fromId by remember(existing?.id) { mutableStateOf(existing?.fromAccountId) }
-    var toId by remember(existing?.id) { mutableStateOf(existing?.toAccountId) }
-    var categoryId by remember(existing?.id) { mutableStateOf(existing?.categoryId) }
-    var method by remember(existing?.id) { mutableStateOf(existing?.paymentMethod) }
-    var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
+    val payCard = cards.firstOrNull { it.id == start.payCardId }
+    val bill = payCard?.let { cardBilledAmount(it, operations, LocalDate.now()) } ?: 0
+    val owed = payCard?.let { cardOwed(it, operations) } ?: 0
+    // A reconciliation keeps its type and account; only its amount, date and note change.
+    val adjustment = existing?.kind?.startsWith("adjustment") == true
+    var mode by remember(existing?.id) { mutableStateOf(existing?.let { entryMode(it.kind) } ?: start.mode) }
+    var amount by remember(existing?.id) {
+        val suggested = if (bill > 0) bill else owed
+        mutableStateOf(existing?.let { amountInput(it.amountMinor) } ?: if (suggested > 0) amountInput(suggested) else "")
+    }
+    // Only what was tapped here; everything else follows the last entry of this kind.
+    var picked by remember(existing?.id) {
+        mutableStateOf(existing?.let(::entryChoice) ?: EntryChoice(to = payCard?.let { cardChoice(it.id) }))
+    }
+    var refund by remember(existing?.id) { mutableStateOf(existing?.kind?.endsWith("refund") == true) }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
-    var investmentType by remember(existing?.id) { mutableStateOf("equity") }
+    var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     var personId by remember(existing?.id) { mutableStateOf<String?>(null) }
     var personName by remember(existing?.id) { mutableStateOf("") }
-    var defaulted by remember(existing?.id) { mutableStateOf(false) }
-    val investing = kind == "investment"
-    val lending = kind == "lend" || kind == "borrow"
-    val needsFrom = kind == "expense" || kind == "transfer" || kind == "lend"
-    val usesFrom = needsFrom || investing
-    val needsTo = kind == "income" || kind == "refund" || kind == "transfer" || kind == "borrow"
-    val needsCategory = kind != "transfer" && !investing && !lending
-    val people =
-        debts.filter { !it.deleted && if (kind == "lend") it.kind == "lent" else it.kind != "lent" }
-    val someoneNew = lending && personId == NEW_PERSON
+    var categoryName by remember(existing?.id) { mutableStateOf("") }
+
+    val used = setOfNotNull(existing?.fromAccountId, existing?.toAccountId)
+    val ownAccounts = accountPicks(accounts, used)
+    val creditCards = cardPicks(cards, operations)
+    val fromPicks = if (mode == EntryMode.SPEND) ownAccounts + creditCards else ownAccounts
+    val toPicks = if (mode == EntryMode.TRANSFER) ownAccounts + creditCards else ownAccounts
+    val categoryKind = if (mode == EntryMode.INCOME) "income" else "expense"
+    val counts = operations.filter { !it.deleted }.groupingBy { it.categoryId }.eachCount()
+    val categoryPicks =
+        categories
+            .filter { !it.deleted && it.kind == categoryKind && (it.archivedAt == null || it.id == existing?.categoryId) }
+            .sortedByDescending { counts[it.id] ?: 0 }
+            .map { Pick(it.id, it.name) }
+
+    val last = lastChoice(mode, operations)
+
+    fun first(
+        options: List<Pick>,
+        vararg wanted: String?,
+    ) = wanted.firstOrNull { value -> options.any { it.value == value } }
+
+    val from = first(fromPicks, picked.from, last.from, fromPicks.firstOrNull()?.value)
+    val remembered = first(toPicks, picked.to, last.to.takeIf { it != from })
+    val to =
+        when {
+            mode != EntryMode.TRANSFER -> remembered ?: toPicks.firstOrNull()?.value
+            // A transfer never starts with the same account on both sides.
+            picked.to == null && remembered == null -> toPicks.firstOrNull { it.value != from }?.value
+            else -> remembered
+        }
+    val categoryId =
+        if (picked.categoryId == NEW) NEW else first(categoryPicks, picked.categoryId, last.categoryId)
+    val newCategory = mode.usesCategory && (categoryId == NEW || categoryPicks.isEmpty())
+
+    val people = debts.filter { !it.deleted && (it.kind == "lent") == (mode == EntryMode.LEND) }
+    val newPerson = mode.usesPerson && (personId == NEW || people.isEmpty())
     val person = people.firstOrNull { it.id == personId }
-    val categoryKind = if (kind == "income") "income" else "expense"
-    val amountMinor = parseAmountMinor(amount)
+
+    val amountMinor = parseAmountMinor(amount.removeSuffix("."))
     val parsedDate = runCatching { LocalDate.parse(date) }.getOrNull()
-    val accountOptions =
-        accounts.filter { it.archivedAt == null || it.id == existing?.fromAccountId || it.id == existing?.toAccountId }.map {
-            it.id to
-                it.name
+    val chosen = listOfNotNull(from.takeIf { mode.usesFrom }, to.takeIf { mode.usesTo })
+    // The first account, card or person that did not exist yet on that date.
+    val startsLater =
+        chosen
+            .mapNotNull { value ->
+                val card = cards.firstOrNull { it.id == value.chosenCardId() }
+                val account = accounts.firstOrNull { it.id == value }
+                card?.let { it.name to it.openedOn } ?: account?.let { it.name to it.openedOn }
+            }.plus(listOfNotNull(person?.let { it.name to it.openedOn }))
+            .firstOrNull { it.second > date }
+
+    val missing =
+        when {
+            amountMinor == null -> "Enter an amount"
+            adjustment -> null
+            mode.usesPerson && !newPerson && person == null -> "Choose a person"
+            newPerson && personName.trim().length !in 1..80 -> "Enter their name"
+            mode.usesFrom && from == null -> "Add an account first"
+            mode.usesTo && to == null -> "Choose where it goes"
+            mode == EntryMode.TRANSFER && from == to -> "Choose two different accounts"
+            newCategory && categoryName.trim().length !in 1..60 -> "Name the category"
+            mode.usesCategory && !newCategory && categoryId == null -> "Choose a category"
+            else -> null
         }
-    val categoryOptions =
-        categories.filter { it.kind == categoryKind && (it.archivedAt == null || it.id == existing?.categoryId) }.map {
-            it.id to
-                it.name
-        }
-    val selectedAccounts =
-        listOfNotNull(
-            if (usesFrom) accounts.firstOrNull { it.id == fromId } else null,
-            if (needsTo) {
-                accounts.firstOrNull {
-                    it.id ==
-                        toId
-                }
-            } else {
-                null
-            },
-        )
     val valid =
-        amountMinor != null &&
+        missing == null &&
             parsedDate != null &&
             !parsedDate.isAfter(LocalDate.now()) &&
-            (!usesFrom || fromId != null) &&
-            (!needsTo || toId != null) &&
-            (!needsCategory || categoryOptions.any { it.first == categoryId }) &&
-            (kind != "transfer" || fromId != toId) &&
-            selectedAccounts.all { parsedDate.toString() >= it.openedOn } &&
-            (!lending || (someoneNew && personName.trim().length in 1..80) || (person != null && person.openedOn <= date)) &&
+            startsLater == null &&
             note.length <= 500
 
+    val action =
+        when {
+            existing != null -> "Save changes"
+            mode == EntryMode.SPEND -> if (refund) "Save refund" else "Save expense"
+            mode == EntryMode.INCOME -> "Save income"
+            mode == EntryMode.TRANSFER -> if (to?.chosenCardId() != null) "Pay card" else "Transfer"
+            mode == EntryMode.LEND -> "Save lending"
+            else -> "Save borrowing"
+        }
+
     EditSheet(
-        title = if (existing == null) "New entry" else "Edit entry",
+        title = if (existing == null) "Add" else "Edit entry",
         saveEnabled = valid,
+        saveLabel = missing ?: amountMinor?.let { "$action · ${formatAmountMinor(it)}" } ?: action,
         onDismiss = onDismiss,
+        onDelete = onDelete,
         onSave = {
-            onSave(
+            val base =
                 Operation(
                     id = existing?.id ?: UUID.randomUUID().toString(),
                     ownerId = ownerId,
-                    kind = if (investing) investmentKind(investmentType, false) else kind,
+                    kind = existing?.kind ?: "expense",
                     amountMinor = requireNotNull(amountMinor),
-                    fromAccountId = if (usesFrom) fromId.takeIf { it != "none" } else null,
-                    toAccountId = if (needsTo) toId else null,
-                    categoryId = if (needsCategory) categoryId else null,
-                    paymentMethod = if (kind == "transfer" || investing || lending) null else method,
+                    fromAccountId = existing?.fromAccountId,
+                    toAccountId = existing?.toAccountId,
+                    categoryId = existing?.categoryId,
+                    paymentMethod = existing?.paymentMethod,
                     note = note.trim(),
                     entryDate = date,
                     createdAt = existing?.createdAt ?: Instant.now().toString(),
                     revision = existing?.revision ?: 1,
-                    debtId = if (!lending) null else person?.id ?: UUID.randomUUID().toString(),
+                    debtId = if (mode.usesPerson) person?.id ?: UUID.randomUUID().toString() else null,
+                )
+            val operation =
+                if (adjustment) {
+                    base
+                } else {
+                    val choice = EntryChoice(from, to, categoryId.takeIf { !newCategory })
+                    withChoice(base, mode, choice, refund)
+                }
+            onSave(
+                EntryDraft(
+                    operation,
+                    newPerson = personName.takeIf { newPerson },
+                    newCategory = if (newCategory) categoryName.trim() else null,
                 ),
-                if (someoneNew) NewPerson(personName, defaulted) else null,
             )
             onDismiss()
         },
     ) {
-        SheetField(amount, { amount = it }, "Amount (₹)", KeyboardType.Decimal)
-        InsetGroup {
-            ChoiceField(
-                "Type",
-                kind,
-                listOfNotNull(
-                    "expense" to "Expense",
-                    "income" to "Income",
-                    ("lend" to "Lend").takeIf { existing == null },
-                    ("borrow" to "Borrow").takeIf { existing == null },
-                    ("investment" to "Investment").takeIf { existing == null },
-                    "refund" to "Refund",
-                    "transfer" to "Transfer",
-                ),
-            ) {
-                kind = it
-                categoryId = null
+        // Lending and borrowing are changed from the person's own entry, so editing offers only the rest.
+        val modes = if (existing == null) EntryMode.entries else EntryMode.entries.filter { !it.usesPerson }
+        if (!adjustment) {
+            SegmentedControl(modes.map { it.label }, modes.indexOf(mode), {
+                mode = modes[it]
+                picked = EntryChoice()
                 personId = null
-                if (fromId == "none") fromId = null
-            }
-            if (lending) {
-                CellDivider()
-                ChoiceField(
-                    if (kind == "lend") "Lend to" else "Borrow from",
-                    personId,
-                    people.map { it.id to it.name } + (NEW_PERSON to "New person"),
-                ) { personId = it }
-                if (someoneNew && kind == "lend") {
-                    CellDivider()
-                    ToggleRow("Default, not coming back", defaulted) { defaulted = it }
+            })
+        }
+        AmountField(amount, { amount = it }, autoFocus = existing == null && payCard == null)
+        if (payCard != null && mode == EntryMode.TRANSFER && owed > 0) {
+            ChipPicker(
+                "How much",
+                listOfNotNull(
+                    Pick(amountInput(bill), "Bill", formatAmountMinor(bill)).takeIf { bill > 0 && bill != owed },
+                    Pick(amountInput(owed), "Everything", formatAmountMinor(owed)),
+                ),
+                amount,
+            ) { amount = it }
+        }
+        if (!adjustment) {
+            if (mode.usesPerson) {
+                if (people.isNotEmpty()) {
+                    ChipPicker(
+                        if (mode == EntryMode.LEND) "Lend to" else "Borrow from",
+                        people.map { Pick(it.id, it.name, formatAmountMinor(outstanding(it, operations))) } +
+                            Pick(NEW, "+ New person"),
+                        personId,
+                    ) { personId = it }
                 }
+                if (newPerson) SheetField(personName, { personName = it }, "Person's name")
             }
-            if (investing) {
-                CellDivider()
-                ChoiceField("Investment type", investmentType, investmentTypes) { investmentType = it }
-                CellDivider()
-                ChoiceField("From account", fromId, listOf("none" to "No account") + accountOptions) { fromId = it }
+            if (mode.usesFrom) {
+                val label =
+                    when (mode) {
+                        EntryMode.SPEND -> if (refund) "Refunded to" else "Paid with"
+                        else -> "From"
+                    }
+                ChipPicker(label, fromPicks, from) { picked = picked.copy(from = it) }
             }
-            if (needsFrom) {
-                CellDivider()
-                ChoiceField("From account", fromId, accountOptions) { fromId = it }
+            if (mode.usesTo) {
+                val options = if (mode == EntryMode.TRANSFER) toPicks.filter { it.value != from } else toPicks
+                ChipPicker(if (mode == EntryMode.TRANSFER) "To" else "Into", options, to) { picked = picked.copy(from = from, to = it) }
             }
-            if (needsTo) {
-                CellDivider()
-                ChoiceField("To account", toId, accountOptions) { toId = it }
+            if (mode.usesCategory) {
+                if (categoryPicks.isNotEmpty()) {
+                    ChipPicker("Category", categoryPicks + Pick(NEW, "+ New"), categoryId) { picked = picked.copy(categoryId = it) }
+                }
+                if (newCategory) SheetField(categoryName, { categoryName = it }, "New category name")
             }
-            if (needsCategory) {
-                CellDivider()
-                ChoiceField("Category", categoryId, categoryOptions) { categoryId = it }
-            }
-            if (kind != "transfer" && !investing && !lending) {
-                CellDivider()
-                ChoiceField(
-                    "Payment method",
-                    method ?: "none",
-                    listOf(
-                        "none" to "Not specified",
-                        "cash" to "Cash",
-                        "upi" to "UPI",
-                        "debit_card" to "Debit card",
-                        "bank_transfer" to "Bank transfer",
-                        "wallet" to "Wallet",
-                        "other" to "Other",
-                    ),
-                ) { method = if (it == "none") null else it }
-            }
-            CellDivider()
-            DateField("Date", date, { date = it })
         }
-        if (someoneNew) SheetField(personName, { personName = it }, "Person's name")
-        SheetField(note, { note = it }, if (investing) "Name, e.g. a company, fund or bond" else "Note", singleLine = false)
-        if (parsedDate == null || parsedDate.isAfter(LocalDate.now())) {
-            SectionFooter("Choose a date up to today.", color = Apple.colors.red)
+        DateChips(date) { date = it }
+        SheetField(note, { note = it }, "Note (optional)", singleLine = false)
+        if (mode == EntryMode.SPEND && !adjustment) {
+            InsetGroup { ToggleRow("This is a refund", refund) { refund = it } }
         }
+        startsLater?.let { (name, openedOn) ->
+            SectionFooter("$name starts on ${readableDate(openedOn)}. Choose that date or later.", color = Apple.colors.red)
+        }
+        extra()
     }
 }
