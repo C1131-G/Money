@@ -81,8 +81,9 @@ class DebtCardRepository(
         openingMinor: Long,
         statementDay: Int,
         dueDay: Int,
+        limitMinor: Long = 0,
     ) {
-        require(name.trim().length in 1..80 && openingMinor >= 0)
+        require(name.trim().length in 1..80 && openingMinor >= 0 && limitMinor >= 0)
         require(statementDay in 1..31 && dueDay in 1..31)
         val card =
             Card(
@@ -94,6 +95,7 @@ class DebtCardRepository(
                 statementDay,
                 dueDay,
                 pending = true,
+                limitMinor = limitMinor,
             )
         database.withTransaction {
             dao.save(card)
@@ -108,8 +110,9 @@ class DebtCardRepository(
         openingMinor: Long,
         statementDay: Int,
         dueDay: Int,
+        limitMinor: Long,
     ) {
-        require(name.trim().length in 1..80 && openingMinor >= 0)
+        require(name.trim().length in 1..80 && openingMinor >= 0 && limitMinor >= 0)
         require(statementDay in 1..31 && dueDay in 1..31)
         val changed =
             card.copy(
@@ -117,6 +120,7 @@ class DebtCardRepository(
                 openingOwedMinor = openingMinor,
                 statementDay = statementDay,
                 dueDay = dueDay,
+                limitMinor = limitMinor,
                 revision = card.revision + 1,
                 pending = true,
                 conflict = false,

@@ -115,6 +115,7 @@ fun PhaseOneHome(
             onPay = payCard,
             onAccounts = { open("Accounts") },
             onCards = { open("Credit cards") },
+            onBudgets = { open("Budgets") },
             onLending = { tab = LENDING },
             onInvestments = { tab = INVEST },
         )
@@ -129,6 +130,7 @@ fun PhaseOneHome(
                 // The add button needs its own room above the tab bar.
                 LocalBottomBarInset provides if (showAdd) 156.dp else 84.dp,
                 LocalPageMessage provides message,
+                LocalBudgets provides budgets,
                 LocalAccountBalances provides accounts.associate { it.id to formatAmountMinor(balance(it, operations)) },
             ) {
                 stateHolder.SaveableStateProvider("$tab:${if (tab == MORE) section else null}") {

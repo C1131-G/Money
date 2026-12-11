@@ -64,6 +64,7 @@ fun Card.payload(): JsonObject =
         put("opened_on", openedOn)
         put("statement_day", statementDay)
         put("due_day", dueDay)
+        put("limit_minor", limitMinor)
         put("deleted", deleted)
     }
 

@@ -18,6 +18,7 @@ import com.cibi.money.data.Card
 import com.cibi.money.data.Category
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
+import com.cibi.money.data.cardAvailable
 import com.cibi.money.data.cardBilledAmount
 import com.cibi.money.data.cardCycleSpending
 import com.cibi.money.data.cardDueDate
@@ -64,6 +65,10 @@ fun CardsScreen(
                     chevron = !card.deleted,
                     onClick = if (card.deleted) null else ({ editing = card }),
                 )
+                cardAvailable(card, operations)?.let {
+                    CellDivider()
+                    ValueRow("Available", formatAmountMinor(it), detail = "Limit ${formatAmountMinor(card.limitMinor)}")
+                }
                 CellDivider()
                 ValueRow(
                     "Billed",
@@ -101,14 +106,14 @@ fun CardsScreen(
         item { SectionFooter("Card purchases count as spending right away. Paying the card only reduces what you owe.") }
     }
     if (creating) {
-        CardEditor(null, onDismiss = { creating = false }, onSave = { name, opening, statement, due ->
-            submit { repository.phaseTwo.addCard(ownerId, name, opening, statement, due) }
+        CardEditor(null, onDismiss = { creating = false }, onSave = { name, opening, statement, due, limit ->
+            submit { repository.phaseTwo.addCard(ownerId, name, opening, statement, due, limit) }
             creating = false
         })
     }
     editing?.let { card ->
-        CardEditor(card, onDismiss = { editing = null }, onSave = { name, opening, statement, due ->
-            submit { repository.phaseTwo.updateCard(card, name, opening, statement, due) }
+        CardEditor(card, onDismiss = { editing = null }, onSave = { name, opening, statement, due, limit ->
+            submit { repository.phaseTwo.updateCard(card, name, opening, statement, due, limit) }
             editing = null
         }, onDelete = {
             editing = null
@@ -134,16 +139,20 @@ fun CardsScreen(
 private fun CardEditor(
     existing: Card?,
     onDismiss: () -> Unit,
-    onSave: (String, Long, Int, Int) -> Unit,
+    onSave: (String, Long, Int, Int, Long) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
     var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
     var opening by remember(existing?.id) {
         mutableStateOf(existing?.openingOwedMinor?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "0.00")
     }
+    var limit by remember(existing?.id) {
+        mutableStateOf(existing?.limitMinor?.takeIf { it > 0 }?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "")
+    }
     var statement by remember(existing?.id) { mutableStateOf((existing?.statementDay ?: DEFAULT_BILL_DAY).toString()) }
     var due by remember(existing?.id) { mutableStateOf((existing?.dueDay ?: DEFAULT_REPAY_DAY).toString()) }
     val openingMinor = parseSignedAmountMinor(opening)
+    val limitMinor = if (limit.isBlank()) 0L else parseSignedAmountMinor(limit)
     val statementDay = statement.toIntOrNull()
     val dueDay = due.toIntOrNull()
     EditSheet(
@@ -153,15 +162,26 @@ private fun CardEditor(
                 statementDay in 1..31 &&
                 dueDay in 1..31 &&
                 openingMinor != null &&
-                openingMinor >= 0,
+                openingMinor >= 0 &&
+                limitMinor != null &&
+                limitMinor >= 0,
         onDismiss = onDismiss,
-        onSave = { onSave(name.trim(), requireNotNull(openingMinor), requireNotNull(statementDay), requireNotNull(dueDay)) },
+        onSave = {
+            onSave(
+                name.trim(),
+                requireNotNull(openingMinor),
+                requireNotNull(statementDay),
+                requireNotNull(dueDay),
+                requireNotNull(limitMinor),
+            )
+        },
         onDelete = onDelete,
     ) {
         SheetField(name, { name = it }, "Card name")
-        SheetField(opening, { opening = it }, "Opening owed (₹)", KeyboardType.Decimal)
+        SheetField(limit, { limit = it }, "Card limit (₹)", KeyboardType.Decimal)
+        SheetField(opening, { opening = it }, "Already owed (₹)", KeyboardType.Decimal)
         SheetField(statement, { statement = it }, "Bill day (1–31)", KeyboardType.Number)
         SheetField(due, { due = it }, "Repay by day (1–31)", KeyboardType.Number)
-        if (existing != null) SectionFooter("Change the opening amount only if setup was wrong.")
+        if (existing != null) SectionFooter("Change the amount already owed only if setup was wrong.")
     }
 }

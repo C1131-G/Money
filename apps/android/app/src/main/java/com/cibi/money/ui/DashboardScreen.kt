@@ -99,6 +99,7 @@ fun DashboardScreen(
                 SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
             } else {
                 QuickActions(actions)
+                HomeBudgets(categories, operations, actions.onBudgets)
             }
         }
         if (open.isNotEmpty()) {

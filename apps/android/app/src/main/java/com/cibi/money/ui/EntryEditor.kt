@@ -244,6 +244,16 @@ fun EntryEditor(
             })
         }
         AmountField(amount, { amount = it }, autoFocus = existing == null && payCard == null)
+        val category = categories.firstOrNull { it.id == categoryId }
+        if (mode == EntryMode.SPEND && !adjustment && category != null) {
+            BudgetPreview(
+                category,
+                parsedDate ?: LocalDate.now(),
+                (amountMinor ?: 0) * if (refund) -1 else 1,
+                // An entry being changed is counted once, at its new amount.
+                operations.filter { it.id != existing?.id },
+            )
+        }
         InsetGroup {
             if (!adjustment) {
                 if (payCard != null && mode == EntryMode.TRANSFER && bill > 0 && bill != owed) {

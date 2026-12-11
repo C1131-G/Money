@@ -98,6 +98,17 @@ class DebtCardBalanceTest {
     }
 
     @Test
+    fun spendingAndEmiUseTheLimitAndPayingGivesItBack() {
+        val limited = card.copy(openingOwedMinor = 0, limitMinor = 50_000)
+        val emi = entry("card_purchase", 12_000, cardId = card.id).copy(emiMonths = 6)
+        val purchase = entry("card_purchase", 3_000, cardId = card.id)
+        val payment = entry("card_payment", 2_000, cardId = card.id)
+        assertEquals(35_000L, cardAvailable(limited, listOf(emi, purchase)))
+        assertEquals(37_000L, cardAvailable(limited, listOf(emi, purchase, payment)))
+        assertEquals(null, cardAvailable(card, emptyList()))
+    }
+
+    @Test
     fun cardDueDateFollowsStatementAndOpeningDate() {
         assertEquals(LocalDate.parse("2026-12-25"), cardDueDate(card, LocalDate.parse("2026-12-02")))
         assertEquals(LocalDate.parse("2026-12-25"), cardDueDate(card, LocalDate.parse("2026-12-06")))

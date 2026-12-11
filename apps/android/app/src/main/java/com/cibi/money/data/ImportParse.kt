@@ -77,6 +77,7 @@ fun parseExport(
                     it.number("statement_day").toInt(),
                     it.number("due_day").toInt(),
                     it.flag("deleted"),
+                    limitMinor = it.optional("limit_minor")?.toLongOrNull() ?: 0,
                 )
             },
         operations =

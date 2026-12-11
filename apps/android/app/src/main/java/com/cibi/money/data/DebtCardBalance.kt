@@ -56,6 +56,12 @@ fun cardOwed(
     return amount
 }
 
+/** What can still be spent on the card, or null when its limit was not entered. */
+fun cardAvailable(
+    card: Card,
+    operations: List<Operation>,
+): Long? = if (card.limitMinor > 0) card.limitMinor - cardOwed(card, operations) else null
+
 fun lastStatementDate(
     card: Card,
     today: LocalDate,

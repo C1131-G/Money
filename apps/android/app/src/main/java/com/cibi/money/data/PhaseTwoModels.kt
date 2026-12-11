@@ -38,6 +38,8 @@ data class Card(
     val pending: Boolean = false,
     val conflict: Boolean = false,
     val deletedAt: String? = null,
+    /** The most the card allows to be owed; 0 when not entered. */
+    val limitMinor: Long = 0,
 )
 
 @Serializable
@@ -66,6 +68,7 @@ data class RemoteCard(
     @SerialName("due_day") val dueDay: Int,
     @SerialName("deleted_at") val deletedAt: String? = null,
     val revision: Int,
+    @SerialName("limit_minor") val limitMinor: Long = 0,
 )
 
 fun RemoteDebt.local() =
@@ -85,4 +88,16 @@ fun RemoteDebt.local() =
     )
 
 fun RemoteCard.local() =
-    Card(id, ownerId, name, openingOwedMinor, openedOn, statementDay, dueDay, deletedAt != null, revision, deletedAt = deletedAt)
+    Card(
+        id,
+        ownerId,
+        name,
+        openingOwedMinor,
+        openedOn,
+        statementDay,
+        dueDay,
+        deletedAt != null,
+        revision,
+        deletedAt = deletedAt,
+        limitMinor = limitMinor,
+    )

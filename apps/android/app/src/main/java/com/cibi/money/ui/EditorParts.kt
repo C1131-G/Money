@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.cibi.money.data.Account
 import com.cibi.money.data.Card
 import com.cibi.money.data.Operation
+import com.cibi.money.data.cardAvailable
 import com.cibi.money.data.cardChoice
 import com.cibi.money.data.cardOwed
 import com.cibi.money.data.formatAmountMinor
@@ -77,7 +78,10 @@ fun cardPicks(
     operations: List<Operation>,
 ): List<Pick> =
     cards.filter { !it.deleted }.map {
-        Pick(cardChoice(it.id), it.name, "Card · owe ${formatAmountMinor(cardOwed(it, operations))}")
+        val available = cardAvailable(it, operations)
+        val amount =
+            if (available != null) "${formatAmountMinor(available)} available" else "owe ${formatAmountMinor(cardOwed(it, operations))}"
+        Pick(cardChoice(it.id), it.name, "Card · $amount")
     }
 
 /** The current choice on one row; tapping it opens the whole list in a sheet from the bottom. */

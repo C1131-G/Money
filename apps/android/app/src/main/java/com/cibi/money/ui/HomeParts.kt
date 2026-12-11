@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Card
 import com.cibi.money.data.EntryMode
 import com.cibi.money.data.Operation
+import com.cibi.money.data.cardAvailable
 import com.cibi.money.data.cardBilledAmount
 import com.cibi.money.data.cardDueDate
 import com.cibi.money.data.cardOwed
@@ -52,6 +53,7 @@ class HomeActions(
     val onPay: (Card) -> Unit,
     val onAccounts: () -> Unit,
     val onCards: () -> Unit,
+    val onBudgets: () -> Unit,
     val onLending: () -> Unit,
     val onInvestments: () -> Unit,
 )
@@ -176,6 +178,13 @@ fun CardDueRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = if (overdue) Apple.colors.red else Apple.colors.secondaryLabel,
             )
+            cardAvailable(card, operations)?.let {
+                Text(
+                    "${formatAmountMinor(it)} available of ${formatAmountMinor(card.limitMinor)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Apple.colors.secondaryLabel,
+                )
+            }
         }
         if (owed > 0) TintedButton(onClick = onPay) { Text("Pay") }
     }
