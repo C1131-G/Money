@@ -36,7 +36,7 @@ import java.time.format.DateTimeFormatter
 private val fullMonth = DateTimeFormatter.ofPattern("MMMM")
 private val shortMonth = DateTimeFormatter.ofPattern("MMM")
 
-/** The total still to pay. Tapping it shows each payment by itself under its month. */
+/** The total of the next month with something to pay. Tapping it shows each payment under its month. */
 @Composable
 fun UpcomingSection(
     payments: List<UpcomingPayment>,
@@ -44,18 +44,26 @@ fun UpcomingSection(
     actions: HomeActions,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val unpaid = payments.filter { !it.paid }
+    val thisMonth = YearMonth.from(today)
+    // Anything overdue is to pay now, so it counts in this month.
+    val months = payments.groupBy { maxOf(YearMonth.from(it.dueOn), thisMonth) }
+    val next = payments.firstOrNull { !it.paid }
+    val nextMonth = months.keys.firstOrNull { months.getValue(it).unpaidMinor() > 0 }
     SectionHeader("EMIs and dues")
     InsetGroup {
         CellRow(onClick = { open = !open }) {
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                Text("Total to pay", style = MaterialTheme.typography.bodyMedium, color = Apple.colors.secondaryLabel)
                 Text(
-                    formatAmountMinor(unpaid.sumOf { it.amountMinor }),
+                    nextMonth?.let { "To pay in ${it.format(fullMonth)}" } ?: "Nothing left to pay",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Apple.colors.secondaryLabel,
+                )
+                Text(
+                    formatAmountMinor(months[nextMonth].orEmpty().unpaidMinor()),
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                 )
-                unpaid.firstOrNull()?.let { next ->
+                if (next != null) {
                     val overdue = next.dueOn.isBefore(today)
                     Text(
                         "${if (overdue) "Overdue since" else "Next due"} ${readableDate(next.dueOn.toString())}",
@@ -73,12 +81,8 @@ fun UpcomingSection(
     }
     Reveal(open) {
         Column {
-            val thisMonth = YearMonth.from(today)
-            payments.groupBy { maxOf(YearMonth.from(it.dueOn), thisMonth) }.forEach { (month, inMonth) ->
-                SectionHeader(
-                    month.format(fullMonth),
-                    trailing = formatAmountMinor(inMonth.filter { !it.paid }.sumOf { it.amountMinor }),
-                )
+            months.forEach { (month, inMonth) ->
+                SectionHeader(month.format(fullMonth), trailing = formatAmountMinor(inMonth.unpaidMinor()))
                 InsetGroup {
                     inMonth.forEachIndexed { index, payment ->
                         if (index > 0) CellDivider(start = 72.dp)
@@ -89,6 +93,8 @@ fun UpcomingSection(
         }
     }
 }
+
+private fun List<UpcomingPayment>.unpaidMinor() = filter { !it.paid }.sumOf { it.amountMinor }
 
 /** The due date as a calendar tile, the amount and what it is for, then Pay or a tick. */
 @Composable
