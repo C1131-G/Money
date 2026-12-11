@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,6 +79,47 @@ fun BudgetMeter(
     }
 }
 
+/** The whole budget in white on its own colour, so it is seen first. Red once it is passed. */
+@Composable
+private fun BudgetTotal(
+    limitMinor: Long,
+    spentMinor: Long,
+) {
+    val left = limitMinor - spentMinor
+    val colors = if (left < 0) listOf(Color(0xFFC62828), Color(0xFFAD1457)) else listOf(Color(0xFF0F766E), Color(0xFF0E7490))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(Apple.cellShape)
+            .background(Brush.linearGradient(colors))
+            .padding(20.dp),
+    ) {
+        Text(
+            if (left < 0) "Over budget by" else "Budget left",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.85f),
+        )
+        Text(formatAmountMinor(kotlin.math.abs(left)), style = MaterialTheme.typography.displaySmall, color = Color.White)
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(Color.White.copy(alpha = 0.3f)),
+        ) {
+            val used = (spentMinor.toFloat() / maxOf(limitMinor, 1)).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxWidth(used).fillMaxHeight().background(Color.White))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "${formatAmountMinor(spentMinor)} of ${formatAmountMinor(limitMinor)} spent",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.85f),
+        )
+    }
+}
+
 /** This period's budgets on the home page: the total, then each category. */
 @Composable
 fun HomeBudgets(
@@ -90,13 +134,13 @@ fun HomeBudgets(
     val lines = current.map { it to budgetSpent(it, operations, startDay) }
     val end = budgetPeriod(month, startDay).endInclusive
     SectionHeader("Budget until ${readableDate(end.toString())}")
+    if (lines.isNotEmpty()) {
+        BudgetTotal(current.sumOf { it.limitMinor }, lines.sumOf { it.second })
+        Spacer(Modifier.height(12.dp))
+    }
     InsetGroup {
-        if (lines.isNotEmpty()) {
-            BudgetMeter("Total", current.sumOf { it.limitMinor }, lines.sumOf { it.second })
-            lines.forEach { (budget, spent) ->
-                CellDivider()
-                BudgetMeter(categories.firstOrNull { it.id == budget.categoryId }?.name ?: "Category", budget.limitMinor, spent)
-            }
+        lines.forEach { (budget, spent) ->
+            BudgetMeter(categories.firstOrNull { it.id == budget.categoryId }?.name ?: "Category", budget.limitMinor, spent)
             CellDivider()
         }
         ActionCell(if (lines.isEmpty()) "Set a budget" else "Change budgets", onOpen)

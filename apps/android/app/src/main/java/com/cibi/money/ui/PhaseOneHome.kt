@@ -37,7 +37,6 @@ import com.cibi.money.data.Card
 import com.cibi.money.data.EntryMode
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.balance
-import com.cibi.money.data.cardOwed
 import com.cibi.money.data.formatAmountMinor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -84,7 +83,6 @@ fun PhaseOneHome(
     var section by rememberSaveable { mutableStateOf<String?>(null) }
     // The add sheets open over whichever page is showing.
     var starting by remember { mutableStateOf<EntryStart?>(null) }
-    var investing by remember { mutableStateOf(false) }
     val stateHolder = rememberSaveableStateHolder()
     val submit: (suspend () -> Unit) -> Unit = { action -> submit(scope, onMessage, action) }
     val tabs = listOf("Home", "Entries", "Lending", "Invest", "More")
@@ -105,18 +103,10 @@ fun PhaseOneHome(
     val payCard = { card: Card -> starting = EntryStart(EntryMode.TRANSFER, card.id) }
     val actions =
         HomeActions(
-            onStart = { starting = it },
-            onInvest = { investing = true },
-            onPayAnyCard = {
-                // The card with the largest balance, or the cards page when nothing is owed.
-                val card = cards.filter { !it.deleted && cardOwed(it, operations) > 0 }.maxByOrNull { cardOwed(it, operations) }
-                if (card != null) payCard(card) else open("Credit cards")
-            },
             onPay = payCard,
             onAccounts = { open("Accounts") },
             onCards = { open("Credit cards") },
             onBudgets = { open("Budgets") },
-            onLending = { tab = LENDING },
             onInvestments = { tab = INVEST },
         )
     val canAdd = accounts.any { !it.deleted && it.archivedAt == null }
@@ -138,7 +128,7 @@ fun PhaseOneHome(
                         HOME -> DashboardScreen(accounts, categories, debts, cards, operations, legacy, actions)
                         ENTRIES -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
                         LENDING ->
-                            DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit, actions.onStart)
+                            DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit) { starting = it }
                         INVEST -> InvestmentsScreen(ownerId, accounts, operations, repository, submit)
                         else ->
                             when (section) {
@@ -194,11 +184,6 @@ fun PhaseOneHome(
                         onSave = { draft -> submit { repository.save(draft) } },
                         start = start,
                     )
-                }
-                if (investing) {
-                    InvestmentEditor(ownerId, accounts, operations, null, onDismiss = { investing = false }, onSave = {
-                        submit { repository.saveOperation(it) }
-                    })
                 }
             }
             if (showAdd) {

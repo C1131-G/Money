@@ -54,7 +54,7 @@ import java.time.format.DateTimeFormatter
 private val monthName = DateTimeFormatter.ofPattern("MMM")
 private const val SHOWN_ENTRIES = 10
 
-/** The home page: what you have, one tap to record anything, then cards and lending. */
+/** The home page: what you have, cards to pay, what is left in the budget, then accounts. */
 @Composable
 fun DashboardScreen(
     accounts: List<Account>,
@@ -93,14 +93,25 @@ fun DashboardScreen(
     Page("Cmon", "Your money today.") {
         item {
             BalanceCard(available, onCards.takeIf { ownCards.isNotEmpty() }, totalIncome(thisMonth), totalSpent(thisMonth))
-            Spacer(Modifier.height(12.dp))
             if (live.isEmpty()) {
+                Spacer(Modifier.height(12.dp))
                 PrimaryButton(onClick = actions.onAccounts, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
                 SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
-            } else {
-                QuickActions(actions)
-                HomeBudgets(categories, operations, actions.onBudgets)
             }
+        }
+        if (ownCards.isNotEmpty()) {
+            item {
+                SectionHeader("Credit cards")
+                InsetGroup {
+                    ownCards.forEachIndexed { index, card ->
+                        if (index > 0) CellDivider()
+                        CardDueRow(card, operations, today, onOpen = actions.onCards, onPay = { actions.onPay(card) })
+                    }
+                }
+            }
+        }
+        if (live.isNotEmpty()) {
+            item { HomeBudgets(categories, operations, actions.onBudgets) }
         }
         if (open.isNotEmpty()) {
             item {
@@ -118,26 +129,7 @@ fun DashboardScreen(
                 }
             }
         }
-        if (ownCards.isNotEmpty()) {
-            item {
-                SectionHeader("Credit cards")
-                InsetGroup {
-                    ownCards.forEachIndexed { index, card ->
-                        if (index > 0) CellDivider()
-                        CardDueRow(card, operations, today, onOpen = actions.onCards, onPay = { actions.onPay(card) })
-                    }
-                }
-            }
-        }
         item {
-            SectionHeader("Lending and investments")
-            InsetGroup {
-                ValueRow("To get back", formatAmountMinor(owedToYou), chevron = true, onClick = actions.onLending)
-                CellDivider()
-                ValueRow("You owe", formatAmountMinor(youOwe), chevron = true, onClick = actions.onLending)
-                CellDivider()
-                ValueRow("Invested", formatAmountMinor(invested(operations)), chevron = true, onClick = actions.onInvestments)
-            }
             Spacer(Modifier.height(16.dp))
             InsetGroup { ActionCell(if (details) "Hide details" else "More details", { details = !details }) }
         }
