@@ -96,6 +96,7 @@ fun parseExport(
                     deleted = it.flag("deleted"),
                     debtId = it.optionalId("debt_id"),
                     cardId = it.optionalId("card_id"),
+                    emiMonths = it.optional("emi_months")?.toIntOrNull() ?: 0,
                 )
             },
         templates =

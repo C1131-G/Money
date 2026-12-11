@@ -19,7 +19,7 @@ The Task SQL files in `supabase/migrations` are the shared project's existing mi
 
 ## Adding and settling
 
-Home has one-tap buttons for spent, income, transfer, card payment, lend, borrow, settle, and invest, and a **+** button. The add sheet opens on the number pad with the account and category used last time already chosen. Choosing a credit card under **Paid with** records a card purchase; choosing one as the transfer target pays it. The bottom tabs are Home, Entries (daily spending kept apart from lending and investments), Lending, Invest, and More. On Lending, **Got money back** or **Pay back** opens with the full amount filled in. New cards default to bill day 25 and repay day 5.
+Home has one-tap buttons for spent, income, transfer, card payment, lend, borrow, settle, and invest, and a **+** button. The add sheet opens on the number pad with the account and category used last time already chosen. Choosing a credit card under **Paid with** records a card purchase; choosing one as the transfer target pays it. The bottom tabs are Home, Entries (daily spending kept apart from lending and investments), Lending, Invest, and More. On Lending, **Got money back** or **Pay back** opens with the full amount filled in. Money marked Default stays in the amount to get back and in net worth, and is settled the same way if it arrives. New cards default to bill day 25 and repay day 5. A card purchase can be paid as an EMI by choosing the months under **Pay as**: the whole amount is owed at once, and each monthly bill carries one part. Add bank interest from the card under **Refund or interest**. EMI needs `supabase/migrations/20261211000000_money_card_emi.sql`.
 
 ## Phase 1 tracking
 

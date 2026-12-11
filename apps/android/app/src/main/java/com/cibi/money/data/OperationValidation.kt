@@ -29,6 +29,7 @@ suspend fun validateOperation(
     require((operation.categoryId != null) == (operation.kind in expenseKinds + incomeKinds))
     require((operation.debtId != null) == (operation.kind in debtKinds))
     require((operation.cardId != null) == (operation.kind in cardKinds))
+    require(operation.emiMonths == 0 || (operation.kind == "card_purchase" && operation.emiMonths in 2..MAX_EMI_MONTHS))
     for (id in listOfNotNull(operation.fromAccountId, operation.toAccountId)) {
         val account = requireNotNull(dao.account(id, operation.ownerId))
         require(account.openedOn <= operation.entryDate)

@@ -60,6 +60,8 @@ fun DebtsScreen(
     fun owed(lent: Boolean) =
         formatAmountMinor(debts.filter { !it.deleted && (it.kind == "lent") == lent }.sumOf { outstanding(it, operations) })
     val side = debts.filter { (it.kind == "lent") == lending }
+    // Still part of the total to get back; shown so it is clear how much of it is doubtful.
+    val defaulted = side.filter { !it.deleted && it.defaulted }.sumOf { outstanding(it, operations) }
     // Nothing left to pay or to get back: it leaves the list, and its history is kept.
     val (settled, open) =
         side
@@ -85,6 +87,7 @@ fun DebtsScreen(
                 if (lending) 0 else 1,
                 { lending = it == 0 },
             )
+            if (lending && defaulted > 0) SectionFooter("The total includes ${formatAmountMinor(defaulted)} marked Default.")
             Spacer(Modifier.height(12.dp))
         }
         if (open.isEmpty()) {
@@ -104,6 +107,11 @@ fun DebtsScreen(
                 onPayment = { changing = debt to it },
                 onMovement = { recording = debt },
                 onEdit = { editing = debt },
+                onDefault = {
+                    submit {
+                        repository.phaseTwo.updateDebt(debt, debt.name, debt.openingMinor, debt.dueOn, debt.note, !debt.defaulted)
+                    }
+                },
             ) {
                 SyncRows(
                     debt.pending,
@@ -206,6 +214,7 @@ private fun DebtCard(
     onPayment: (Operation) -> Unit,
     onMovement: () -> Unit,
     onEdit: () -> Unit,
+    onDefault: () -> Unit,
     footer: @Composable () -> Unit,
 ) {
     val lent = debt.kind == "lent"
@@ -274,6 +283,10 @@ private fun DebtCard(
                 }
                 CellDivider()
                 ActionCell(if (lent) "Lend more, interest or write off" else "Borrow more or interest", onMovement)
+                if (lent) {
+                    CellDivider()
+                    ActionCell(if (debt.defaulted) "Remove default mark" else "Mark as default", onDefault)
+                }
                 CellDivider()
                 ActionCell("Edit name, due date or note", onEdit)
             }

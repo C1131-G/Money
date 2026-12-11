@@ -65,6 +65,8 @@ data class Operation(
     val revision: Int = 1,
     val pending: Boolean = false,
     val conflict: Boolean = false,
+    /** Months a card purchase is split over, one part on each bill; 0 when it is billed at once. */
+    val emiMonths: Int = 0,
 )
 
 @Entity(tableName = "legacy_entries")
@@ -141,6 +143,7 @@ data class RemoteOperation(
     @SerialName("debt_id") val debtId: String? = null,
     @SerialName("card_id") val cardId: String? = null,
     val revision: Int,
+    @SerialName("emi_months") val emiMonths: Int = 0,
 )
 
 fun RemoteAccount.local() =
@@ -177,6 +180,7 @@ fun RemoteOperation.local() =
         debtId,
         cardId,
         revision,
+        emiMonths = emiMonths,
     )
 
 fun MoneyEntry.local() = LegacyEntry(id, userId, kind, amountMinor, note, entryDate)

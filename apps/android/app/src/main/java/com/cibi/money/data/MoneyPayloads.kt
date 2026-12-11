@@ -81,4 +81,5 @@ fun Operation.payload(): JsonObject =
         put("deleted", deleted)
         debtId?.let { put("debt_id", it) }
         cardId?.let { put("card_id", it) }
+        put("emi_months", emiMonths)
     }

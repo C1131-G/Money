@@ -21,7 +21,9 @@ import com.cibi.money.data.Operation
 import com.cibi.money.data.cardBilledAmount
 import com.cibi.money.data.cardCycleSpending
 import com.cibi.money.data.cardDueDate
+import com.cibi.money.data.cardEmis
 import com.cibi.money.data.cardOwed
+import com.cibi.money.data.emiInstallment
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.parseSignedAmountMinor
 import java.math.BigDecimal
@@ -71,6 +73,16 @@ fun CardsScreen(
                 )
                 CellDivider()
                 ValueRow("This cycle", formatAmountMinor(cardCycleSpending(card, operations, today)))
+                cardEmis(card, operations, today).forEach { (purchase, billedMonths) ->
+                    CellDivider()
+                    val name =
+                        purchase.note.ifBlank { categories.firstOrNull { it.id == purchase.categoryId }?.name ?: "Purchase" }
+                    ValueRow(
+                        "EMI · $name",
+                        value = "${formatAmountMinor(emiInstallment(purchase.amountMinor, purchase.emiMonths))} a month",
+                        detail = "$billedMonths of ${purchase.emiMonths} billed · ${formatAmountMinor(purchase.amountMinor)} total",
+                    )
+                }
                 if (!card.deleted) {
                     CellDivider()
                     ActionCell("Pay this card", { onPay(card) })

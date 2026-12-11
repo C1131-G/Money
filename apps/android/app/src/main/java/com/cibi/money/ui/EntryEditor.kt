@@ -17,10 +17,13 @@ import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
 import com.cibi.money.data.cardBilledAmount
 import com.cibi.money.data.cardChoice
+import com.cibi.money.data.cardDueDate
 import com.cibi.money.data.cardOwed
 import com.cibi.money.data.chosenCardId
+import com.cibi.money.data.emiInstallment
 import com.cibi.money.data.entryChoice
 import com.cibi.money.data.entryMode
+import com.cibi.money.data.firstStatementDate
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.lastChoice
 import com.cibi.money.data.outstanding
@@ -31,6 +34,18 @@ import java.time.LocalDate
 import java.util.UUID
 
 private const val NEW = "new"
+
+private val emiChoices = listOf(3, 6, 9, 12, 18, 24)
+
+private fun emiPicks(
+    amountMinor: Long?,
+    current: Int,
+): List<Pick> =
+    listOf(Pick("0", "Full amount")) +
+        (emiChoices + current).filter { it > 0 }.distinct().sorted().map { months ->
+            val monthly = amountMinor?.let { "${formatAmountMinor(emiInstallment(it, months))} a month" }
+            Pick(months.toString(), "$months month EMI", monthly)
+        }
 
 /** How the add sheet opens. [payCardId] starts a payment of that card. */
 data class EntryStart(
@@ -91,6 +106,7 @@ fun EntryEditor(
     var refund by remember(existing?.id) { mutableStateOf(existing?.kind?.endsWith("refund") == true) }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
     var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
+    var emiMonths by remember(existing?.id) { mutableStateOf(existing?.emiMonths ?: 0) }
     var personId by remember(existing?.id) { mutableStateOf<String?>(null) }
     var personName by remember(existing?.id) { mutableStateOf("") }
     var categoryName by remember(existing?.id) { mutableStateOf("") }
@@ -133,6 +149,8 @@ fun EntryEditor(
     val person = people.firstOrNull { it.id == personId }
 
     val amountMinor = parseAmountMinor(amount.removeSuffix("."))
+    // Only a purchase on a card can be turned into an EMI.
+    val emiCard = cards.firstOrNull { it.id == from?.chosenCardId() }.takeIf { mode == EntryMode.SPEND && !refund }
     val parsedDate = runCatching { LocalDate.parse(date) }.getOrNull()
     val chosen = listOfNotNull(from.takeIf { mode.usesFrom }, to.takeIf { mode.usesTo })
     // The first account, card or person that did not exist yet on that date.
@@ -207,7 +225,7 @@ fun EntryEditor(
                 }
             onSave(
                 EntryDraft(
-                    operation,
+                    operation.copy(emiMonths = if (emiCard != null) emiMonths else 0),
                     newPerson = personName.takeIf { newPerson },
                     newCategory = if (newCategory) categoryName.trim() else null,
                 ),
@@ -256,6 +274,10 @@ fun EntryEditor(
                     PickRow(label, fromPicks, from) { picked = picked.copy(from = it) }
                     CellDivider()
                 }
+                if (emiCard != null) {
+                    PickRow("Pay as", emiPicks(amountMinor, emiMonths), emiMonths.toString()) { emiMonths = it.toInt() }
+                    CellDivider()
+                }
                 if (mode.usesTo) {
                     val options = if (mode == EntryMode.TRANSFER) toPicks.filter { it.value != from } else toPicks
                     PickRow(if (mode == EntryMode.TRANSFER) "To" else "Into", options, to) {
@@ -271,6 +293,13 @@ fun EntryEditor(
                 }
             }
             DateField("Date", date, { date = it }, upToToday = true)
+        }
+        if (emiCard != null && emiMonths > 0 && amountMinor != null && parsedDate != null) {
+            val firstDue = cardDueDate(emiCard, firstStatementDate(emiCard, parsedDate))
+            SectionFooter(
+                "${formatAmountMinor(emiInstallment(amountMinor, emiMonths))} goes on each bill for $emiMonths months. " +
+                    "First repayment by ${readableDate(firstDue.toString())}.",
+            )
         }
         if (!adjustment && newPerson) SheetField(personName, { personName = it }, "Person's name")
         if (!adjustment && newCategory) SheetField(categoryName, { categoryName = it }, "New category name")

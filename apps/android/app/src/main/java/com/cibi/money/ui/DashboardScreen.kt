@@ -83,16 +83,16 @@ fun DashboardScreen(
     val byCategory = spendingByCategory(inPeriod)
     val trend = monthlySpending(filtered, today)
     val thisMonth = operations.filter { !it.deleted && Period.MONTH.includes(it.entryDate, today) }
-    val youOwe =
-        debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } +
-            cards.filter { !it.deleted }.sumOf { cardOwed(it, operations) }
+    val ownCards = cards.filter { !it.deleted }
+    val onCards = ownCards.sumOf { cardOwed(it, operations) }
+    val youOwe = debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } + onCards
     val owedToYou = debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) }
     val conflicts =
         operations.any { it.conflict } || accounts.any { it.conflict } || debts.any { it.conflict } || cards.any { it.conflict }
 
     Page("Cmon", "Your money today.") {
         item {
-            BalanceCard(available, totalIncome(thisMonth), totalSpent(thisMonth))
+            BalanceCard(available, onCards.takeIf { ownCards.isNotEmpty() }, totalIncome(thisMonth), totalSpent(thisMonth))
             Spacer(Modifier.height(12.dp))
             if (live.isEmpty()) {
                 PrimaryButton(onClick = actions.onAccounts, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
@@ -117,7 +117,6 @@ fun DashboardScreen(
                 }
             }
         }
-        val ownCards = cards.filter { !it.deleted }
         if (ownCards.isNotEmpty()) {
             item {
                 SectionHeader("Credit cards")
@@ -229,8 +228,7 @@ fun DashboardScreen(
             NetWorthCard(
                 balanceMinor = available,
                 investedMinor = invested(operations),
-                // Money marked Default is not counted: it is not expected back.
-                lentMinor = debts.filter { !it.deleted && it.kind == "lent" && !it.defaulted }.sumOf { outstanding(it, operations) },
+                lentMinor = owedToYou,
                 owedMinor = youOwe,
             )
         }

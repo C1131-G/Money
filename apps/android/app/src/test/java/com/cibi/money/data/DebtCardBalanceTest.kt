@@ -75,6 +75,29 @@ class DebtCardBalanceTest {
     }
 
     @Test
+    fun emiPurchaseIsOwedInFullButBilledMonthByMonth() {
+        val monthly = card.copy(openingOwedMinor = 0, statementDay = 25, dueDay = 5)
+        val purchase = entry("card_purchase", 10_000, "2026-12-10", cardId = card.id).copy(emiMonths = 3)
+
+        fun billed(
+            today: String,
+            vararg more: Operation,
+        ) = cardBilledAmount(monthly, listOf(purchase) + more, LocalDate.parse(today))
+
+        assertEquals(10_000, cardOwed(monthly, listOf(purchase)))
+        assertEquals(0, billed("2026-12-24"))
+        assertEquals(3_333, billed("2026-12-25"))
+        val paid = entry("card_payment", 3_333, "2027-01-05", cardId = card.id)
+        assertEquals(0, billed("2027-01-05", paid))
+        assertEquals(3_333, billed("2027-01-25", paid))
+        // The last bill takes the remainder, and nothing is added after it.
+        assertEquals(6_667, billed("2027-02-25", paid))
+        assertEquals(6_667, billed("2027-06-25", paid))
+        assertEquals(1, cardEmis(monthly, listOf(purchase), LocalDate.parse("2027-01-24")).single().billedMonths)
+        assertEquals(emptyList<CardEmi>(), cardEmis(monthly, listOf(purchase), LocalDate.parse("2027-02-25")))
+    }
+
+    @Test
     fun cardDueDateFollowsStatementAndOpeningDate() {
         assertEquals(LocalDate.parse("2026-12-25"), cardDueDate(card, LocalDate.parse("2026-12-02")))
         assertEquals(LocalDate.parse("2026-12-25"), cardDueDate(card, LocalDate.parse("2026-12-06")))

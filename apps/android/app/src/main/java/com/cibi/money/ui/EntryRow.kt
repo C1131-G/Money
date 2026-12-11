@@ -79,6 +79,7 @@ fun EntryRow(
                 else -> card ?: from ?: to
             },
             "Refund".takeIf { operation.kind.endsWith("refund") },
+            "${operation.emiMonths} month EMI".takeIf { operation.emiMonths > 0 },
             "Interest".takeIf { "interest" in operation.kind },
             person.takeIf { operation.kind == "debt_writeoff" || "interest" in operation.kind },
             operation.note.ifBlank { null }.takeIf { operation.kind !in investmentKinds },

@@ -3,10 +3,12 @@
 package com.cibi.money.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -14,8 +16,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,7 +76,7 @@ fun cardPicks(
         Pick(cardChoice(it.id), it.name, "Card · owe ${formatAmountMinor(cardOwed(it, operations))}")
     }
 
-/** The current choice on one row; tapping it shows the rest below, with a tick on the chosen one. */
+/** The current choice on one row; tapping it drops the list down over the page. */
 @Composable
 fun PickRow(
     label: String,
@@ -84,49 +87,52 @@ fun PickRow(
     var open by remember(label) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val chosen = options.firstOrNull { it.value == selected }
-    Column(Modifier.fillMaxWidth()) {
-        CellRow(onClick = {
-            // The keyboard would cover the list.
-            focus.clearFocus()
-            open = !open
-        }) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp))
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text(
-                    chosen?.title ?: "Select",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (open) MaterialTheme.colorScheme.primary else Apple.colors.secondaryLabel,
-                    textAlign = TextAlign.End,
-                )
-                chosen?.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Apple.colors.secondaryLabel) }
-            }
-            Icon(
-                if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                tint = Apple.colors.tertiaryLabel,
+    CellRow(onClick = {
+        // The keyboard would cover the list.
+        focus.clearFocus()
+        open = true
+    }) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Text(
+                chosen?.title ?: "Select",
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (open) MaterialTheme.colorScheme.primary else Apple.colors.secondaryLabel,
+                textAlign = TextAlign.End,
             )
+            chosen?.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Apple.colors.secondaryLabel) }
         }
-        Reveal(open) {
-            Column {
+        // The list hangs from the arrow, so it lines up with the right edge.
+        Box {
+            Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = Apple.colors.tertiaryLabel)
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier.widthIn(min = 200.dp).heightIn(max = 320.dp),
+                shape = Apple.controlShape,
+                containerColor = Apple.colors.cell,
+            ) {
                 if (options.isEmpty()) NoteRow("Nothing to choose yet.")
                 options.forEach { option ->
                     val isChosen = option.value == selected
-                    CellDivider(start = 32.dp)
-                    CellRow(
-                        modifier = Modifier.semantics { this.selected = isChosen },
+                    DropdownMenuItem(
+                        text = {
+                            Column(Modifier.padding(vertical = 6.dp)) {
+                                Text(option.title, style = MaterialTheme.typography.bodyLarge)
+                                option.detail?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = Apple.colors.secondaryLabel)
+                                }
+                            }
+                        },
+                        trailingIcon = {
+                            if (isChosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
                         onClick = {
                             onPick(option.value)
                             open = false
                         },
-                    ) {
-                        Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                            Text(option.title, style = MaterialTheme.typography.bodyLarge)
-                            option.detail?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = Apple.colors.secondaryLabel)
-                            }
-                        }
-                        if (isChosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }
+                        modifier = Modifier.semantics { this.selected = isChosen },
+                    )
                 }
             }
         }

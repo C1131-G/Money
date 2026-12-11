@@ -33,6 +33,7 @@ class MoneyApplication : Application() {
             .addMigrations(MoneyDatabase.MIGRATION_5_6)
             .addMigrations(MoneyDatabase.MIGRATION_6_7)
             .addMigrations(MoneyDatabase.MIGRATION_7_8)
+            .addMigrations(MoneyDatabase.MIGRATION_8_9)
             .build()
     }
 

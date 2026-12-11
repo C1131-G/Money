@@ -2,6 +2,7 @@ package com.cibi.money.data
 
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 data class DebtBreakdown(
     val principalMinor: Long,
@@ -96,6 +97,69 @@ fun cardCycleSpending(
         }
 }
 
+const val MAX_EMI_MONTHS = 60
+
+/** The first bill an entry made on [date] appears on. */
+fun firstStatementDate(
+    card: Card,
+    date: LocalDate,
+): LocalDate {
+    val month = YearMonth.from(date)
+    val thisMonth = month.atDay(card.statementDay.coerceAtMost(month.lengthOfMonth()))
+    if (!date.isAfter(thisMonth)) return thisMonth
+    val next = month.plusMonths(1)
+    return next.atDay(card.statementDay.coerceAtMost(next.lengthOfMonth()))
+}
+
+/** One month's part of an EMI. The last bill also takes what does not divide evenly. */
+fun emiInstallment(
+    amountMinor: Long,
+    months: Int,
+): Long = amountMinor / months
+
+/** A card purchase being paid off monthly. [billedMonths] of its parts have been on a bill. */
+data class CardEmi(
+    val operation: Operation,
+    val billedMonths: Int,
+)
+
+private fun billsSoFar(
+    card: Card,
+    operation: Operation,
+    today: LocalDate,
+): Int {
+    val first = firstStatementDate(card, LocalDate.parse(operation.entryDate))
+    val last = lastStatementDate(card, today)
+    if (first.isAfter(last)) return 0
+    return (ChronoUnit.MONTHS.between(YearMonth.from(first), YearMonth.from(last)) + 1)
+        .toInt()
+        .coerceAtMost(operation.emiMonths)
+}
+
+/** EMIs on this card that still have parts to come on later bills. */
+fun cardEmis(
+    card: Card,
+    operations: List<Operation>,
+    today: LocalDate,
+): List<CardEmi> =
+    operations
+        .filter { !it.deleted && it.cardId == card.id && it.emiMonths > 0 }
+        .map { CardEmi(it, billsSoFar(card, it, today)) }
+        .filter { it.billedMonths < it.operation.emiMonths }
+        .sortedBy { it.operation.entryDate }
+
+/** What of a purchase or charge has been on a bill: all of it, or the EMI parts billed so far. */
+private fun billedPart(
+    card: Card,
+    operation: Operation,
+    today: LocalDate,
+): Long {
+    if (operation.emiMonths == 0) return operation.amountMinor
+    val bills = billsSoFar(card, operation, today)
+    if (bills == operation.emiMonths) return operation.amountMinor
+    return emiInstallment(operation.amountMinor, operation.emiMonths) * bills
+}
+
 fun cardBilledAmount(
     card: Card,
     operations: List<Operation>,
@@ -108,7 +172,7 @@ fun cardBilledAmount(
                 .filter { !it.deleted && it.cardId == card.id && it.entryDate <= cutoff }
                 .sumOf {
                     when (it.kind) {
-                        "card_purchase", "card_interest" -> it.amountMinor
+                        "card_purchase", "card_interest" -> billedPart(card, it, today)
                         "card_refund", "card_payment" -> -it.amountMinor
                         else -> 0L
                     }

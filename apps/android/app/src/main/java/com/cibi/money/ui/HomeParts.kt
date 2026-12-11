@@ -59,6 +59,7 @@ class HomeActions(
 @Composable
 fun BalanceCard(
     availableMinor: Long,
+    cardOwedMinor: Long?,
     incomeMinor: Long,
     spentMinor: Long,
 ) {
@@ -69,18 +70,25 @@ fun BalanceCard(
             .background(Brush.linearGradient(listOf(Color(0xFF5856D6), Color(0xFF7B3FC4))))
             .padding(20.dp),
     ) {
-        Text("Available across accounts", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+        Text("Total you have", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
         Text(formatAmountMinor(availableMinor), style = MaterialTheme.typography.displaySmall, color = Color.White)
         Spacer(Modifier.height(16.dp))
+        if (cardOwedMinor != null) {
+            Row {
+                Figure("Credit card balance", cardOwedMinor, Modifier.weight(1f))
+                Figure("Left after paying it", availableMinor - cardOwedMinor, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Row {
-            MonthFigure("Income this month", incomeMinor, Modifier.weight(1f))
-            MonthFigure("Spent this month", spentMinor, Modifier.weight(1f))
+            Figure("Income this month", incomeMinor, Modifier.weight(1f))
+            Figure("Spent this month", spentMinor, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun MonthFigure(
+private fun Figure(
     label: String,
     amountMinor: Long,
     modifier: Modifier,
