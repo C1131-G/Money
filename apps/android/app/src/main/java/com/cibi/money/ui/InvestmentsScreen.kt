@@ -204,15 +204,22 @@ fun InvestmentEditor(
     ) {
         SegmentedControl(listOf("Invest", "Take out"), if (takingOut) 1 else 0, { takingOut = it == 1 })
         AmountField(amount, { amount = it }, autoFocus = existing == null)
-        ChipPicker("Type", investmentTypes.map { Pick(it.first, it.second) }, type) { type = it }
-        if (names.isNotEmpty()) ChipPicker("Your holdings", names.map { Pick(it, it) }, name) { name = it }
+        InsetGroup {
+            PickRow("Type", investmentTypes.map { Pick(it.first, it.second) }, type) { type = it }
+            CellDivider()
+            if (names.isNotEmpty()) {
+                PickRow("Your holdings", names.map { Pick(it, it) }, name) { name = it }
+                CellDivider()
+            }
+            PickRow(
+                if (takingOut) "Into" else "From",
+                own + Pick(NO_ACCOUNT, "No account", "Older money"),
+                accountId,
+            ) { picked = it }
+            CellDivider()
+            DateField("Date", date, { date = it }, upToToday = true)
+        }
         SheetField(name, { name = it }, "Name, e.g. a company, fund or bond")
-        ChipPicker(
-            if (takingOut) "Into" else "From",
-            own + Pick(NO_ACCOUNT, "No account", "Older money"),
-            accountId,
-        ) { picked = it }
-        DateChips(date) { date = it }
         if (tooMuch) SectionFooter("Record any profit as income.", color = Apple.colors.red)
         if (tooEarly) {
             SectionFooter("${account?.name} starts on ${readableDate(account?.openedOn.orEmpty())}.", color = Apple.colors.red)

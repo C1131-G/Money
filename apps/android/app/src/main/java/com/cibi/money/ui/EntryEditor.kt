@@ -225,48 +225,55 @@ fun EntryEditor(
             })
         }
         AmountField(amount, { amount = it }, autoFocus = existing == null && payCard == null)
-        if (payCard != null && mode == EntryMode.TRANSFER && owed > 0) {
-            ChipPicker(
-                "How much",
-                listOfNotNull(
-                    Pick(amountInput(bill), "Bill", formatAmountMinor(bill)).takeIf { bill > 0 && bill != owed },
-                    Pick(amountInput(owed), "Everything", formatAmountMinor(owed)),
-                ),
-                amount,
-            ) { amount = it }
-        }
-        if (!adjustment) {
-            if (mode.usesPerson) {
-                if (people.isNotEmpty()) {
-                    ChipPicker(
+        InsetGroup {
+            if (!adjustment) {
+                if (payCard != null && mode == EntryMode.TRANSFER && bill > 0 && bill != owed) {
+                    PickRow(
+                        "How much",
+                        listOf(
+                            Pick(amountInput(bill), "Bill", formatAmountMinor(bill)),
+                            Pick(amountInput(owed), "Everything", formatAmountMinor(owed)),
+                        ),
+                        amount,
+                    ) { amount = it }
+                    CellDivider()
+                }
+                if (mode.usesPerson && people.isNotEmpty()) {
+                    PickRow(
                         if (mode == EntryMode.LEND) "Lend to" else "Borrow from",
                         people.map { Pick(it.id, it.name, formatAmountMinor(outstanding(it, operations))) } +
-                            Pick(NEW, "+ New person"),
+                            Pick(NEW, "New person"),
                         personId,
                     ) { personId = it }
+                    CellDivider()
                 }
-                if (newPerson) SheetField(personName, { personName = it }, "Person's name")
-            }
-            if (mode.usesFrom) {
-                val label =
-                    when (mode) {
-                        EntryMode.SPEND -> if (refund) "Refunded to" else "Paid with"
-                        else -> "From"
+                if (mode.usesFrom) {
+                    val label =
+                        when (mode) {
+                            EntryMode.SPEND -> if (refund) "Refunded to" else "Paid with"
+                            else -> "From"
+                        }
+                    PickRow(label, fromPicks, from) { picked = picked.copy(from = it) }
+                    CellDivider()
+                }
+                if (mode.usesTo) {
+                    val options = if (mode == EntryMode.TRANSFER) toPicks.filter { it.value != from } else toPicks
+                    PickRow(if (mode == EntryMode.TRANSFER) "To" else "Into", options, to) {
+                        picked = picked.copy(from = from, to = it)
                     }
-                ChipPicker(label, fromPicks, from) { picked = picked.copy(from = it) }
-            }
-            if (mode.usesTo) {
-                val options = if (mode == EntryMode.TRANSFER) toPicks.filter { it.value != from } else toPicks
-                ChipPicker(if (mode == EntryMode.TRANSFER) "To" else "Into", options, to) { picked = picked.copy(from = from, to = it) }
-            }
-            if (mode.usesCategory) {
-                if (categoryPicks.isNotEmpty()) {
-                    ChipPicker("Category", categoryPicks + Pick(NEW, "+ New"), categoryId) { picked = picked.copy(categoryId = it) }
+                    CellDivider()
                 }
-                if (newCategory) SheetField(categoryName, { categoryName = it }, "New category name")
+                if (mode.usesCategory && categoryPicks.isNotEmpty()) {
+                    PickRow("Category", categoryPicks + Pick(NEW, "New category"), categoryId) {
+                        picked = picked.copy(categoryId = it)
+                    }
+                    CellDivider()
+                }
             }
+            DateField("Date", date, { date = it }, upToToday = true)
         }
-        DateChips(date) { date = it }
+        if (!adjustment && newPerson) SheetField(personName, { personName = it }, "Person's name")
+        if (!adjustment && newCategory) SheetField(categoryName, { categoryName = it }, "New category name")
         SheetField(note, { note = it }, "Note (optional)", singleLine = false)
         if (mode == EntryMode.SPEND && !adjustment) {
             InsetGroup { ToggleRow("This is a refund", refund) { refund = it } }

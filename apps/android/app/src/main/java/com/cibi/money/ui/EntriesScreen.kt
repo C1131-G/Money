@@ -39,7 +39,6 @@ import com.cibi.money.data.Operation
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.investmentKinds
 import com.cibi.money.data.investmentTitle
-import java.time.LocalDate
 
 @Composable
 fun EntriesScreen(
@@ -103,11 +102,7 @@ fun EntriesScreen(
             .sortedWith(compareByDescending<Operation> { it.entryDate }.thenByDescending { it.createdAt })
             .groupBy { it.entryDate }
             .toList()
-    Page("Entries", "Every movement of money.") {
-        item {
-            SegmentedControl(EntryGroup.entries.map { it.label }, group.ordinal, { group = EntryGroup.entries[it] })
-            Spacer(Modifier.height(8.dp))
-        }
+    Page("Entries", group.subtitle) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppleTextField(
@@ -118,7 +113,11 @@ fun EntriesScreen(
                     singleLine = true,
                 )
                 // Filled while the filters are open or narrowing the list.
-                val active = filtering || listOf(kind, accountId, categoryId).any { it != "all" } || fromDate + toDate != ""
+                val active =
+                    filtering ||
+                        group != EntryGroup.DAILY ||
+                        listOf(kind, accountId, categoryId).any { it != "all" } ||
+                        fromDate + toDate != ""
                 IconButton(
                     onClick = { filtering = !filtering },
                     modifier =
@@ -136,6 +135,10 @@ fun EntriesScreen(
             }
             Reveal(filtering) {
                 InsetGroup(Modifier.padding(top = 8.dp)) {
+                    ChoiceField("Show", group.name, EntryGroup.entries.map { it.name to it.label }) {
+                        group = EntryGroup.valueOf(it)
+                    }
+                    CellDivider()
                     ChoiceField("Type", kind, entryKinds) { kind = it }
                     CellDivider()
                     ChoiceField(
@@ -259,11 +262,12 @@ fun EntriesScreen(
 /** The parts of the list, so day to day spending is not mixed with lending and investments. */
 private enum class EntryGroup(
     val label: String,
+    val subtitle: String,
 ) {
-    DAILY("Daily"),
-    LENDING("Lending"),
-    INVEST("Invest"),
-    ALL("All"),
+    DAILY("Daily spending", "Daily spending."),
+    LENDING("Lending", "Lending and borrowing."),
+    INVEST("Investments", "Investments."),
+    ALL("Everything", "Every movement of money."),
     ;
 
     fun includes(operation: Operation) =
@@ -273,15 +277,6 @@ private enum class EntryGroup(
             INVEST -> operation.kind in investmentKinds
             ALL -> true
         }
-}
-
-private fun dayTitle(date: String): String {
-    val today = LocalDate.now()
-    return when (date) {
-        today.toString() -> "Today"
-        today.minusDays(1).toString() -> "Yesterday"
-        else -> readableDate(date)
-    }
 }
 
 /** The name shown for an entry type. */

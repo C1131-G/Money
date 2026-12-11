@@ -97,8 +97,11 @@ fun SettleSheet(
         },
     ) {
         AmountField(amount, { amount = it })
-        ChipPicker(if (lent) "Received in" else "Paid from", options, accountId) { picked = it }
-        DateChips(date) { date = it }
+        InsetGroup {
+            PickRow(if (lent) "Received in" else "Paid from", options, accountId) { picked = it }
+            CellDivider()
+            DateField("Date", date, { date = it }, upToToday = true)
+        }
         SheetField(note, { note = it }, "Note (optional)", singleLine = false)
         if (tooEarly) SectionFooter("Choose ${readableDate(earliest.orEmpty())} or later.", color = Apple.colors.red)
     }

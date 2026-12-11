@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,15 +28,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -46,21 +41,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.YearMonth
@@ -226,10 +212,7 @@ fun SyncRows(
     }
 }
 
-/**
- * One choice. Accounts show as equal cards with their balances, two or three short words as a
- * switcher, and anything longer as a row that opens its list in place.
- */
+/** One choice: two or three short words as a switch, anything else as a dropdown row. */
 @Composable
 fun ChoiceField(
     label: String,
@@ -239,8 +222,8 @@ fun ChoiceField(
 ) {
     val balances = LocalAccountBalances.current
     val accounts = options.any { it.first in balances }
-    if (!accounts && !(options.size in 2..3 && options.all { it.second.length <= 14 })) {
-        ChoiceList(label, selected, options, onChoose)
+    if (accounts || options.size !in 2..3 || options.any { it.second.length > 14 }) {
+        PickRow(label, options.map { Pick(it.first, it.second, balances[it.first]) }, selected, onChoose)
         return
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -250,105 +233,11 @@ fun ChoiceField(
             color = Apple.colors.secondaryLabel,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        if (accounts) {
-            ChoiceCards(options, selected, balances, onChoose)
-        } else {
-            SegmentedControl(
-                options.map { it.second },
-                options.indexOfFirst { it.first == selected }.takeIf { it >= 0 },
-                { onChoose(options[it].first) },
-            )
-        }
-    }
-}
-
-/** The current choice on one row; tapping it shows the rest below, with a tick on the chosen one. */
-@Composable
-private fun ChoiceList(
-    label: String,
-    selected: String?,
-    options: List<Pair<String, String>>,
-    onChoose: (String) -> Unit,
-) {
-    var open by remember(label) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        CellRow(onClick = { open = !open }) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp))
-            Text(
-                options.firstOrNull { it.first == selected }?.second ?: "Select",
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (open) MaterialTheme.colorScheme.primary else Apple.colors.secondaryLabel,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                tint = Apple.colors.tertiaryLabel,
-            )
-        }
-        Reveal(open) {
-            Column {
-                if (options.isEmpty()) NoteRow("Nothing to choose yet.")
-                options.forEach { (value, name) ->
-                    val chosen = value == selected
-                    CellDivider(start = 32.dp)
-                    CellRow(
-                        modifier = Modifier.semantics { this.selected = chosen },
-                        onClick = {
-                            onChoose(value)
-                            open = false
-                        },
-                    ) {
-                        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 16.dp))
-                        if (chosen) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Equal cards, two to a row, so account names of any length line up. */
-@Composable
-private fun ChoiceCards(
-    options: List<Pair<String, String>>,
-    selected: String?,
-    balances: Map<String, String>,
-    onChoose: (String) -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.chunked(2).forEach { pair ->
-            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { (value, name) ->
-                    val chosen = value == selected
-                    Surface(
-                        selected = chosen,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            onChoose(value)
-                        },
-                        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp),
-                        shape = Apple.controlShape,
-                        color = if (chosen) MaterialTheme.colorScheme.primary else Apple.colors.fill,
-                        contentColor = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.Center) {
-                            Text(
-                                name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            balances[value]?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        }
-                    }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
+        SegmentedControl(
+            options.map { it.second },
+            options.indexOfFirst { it.first == selected }.takeIf { it >= 0 },
+            { onChoose(options[it].first) },
+        )
     }
 }
 
@@ -357,6 +246,16 @@ private val dayFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 /** "2026-03-04" as "4 Mar 2026"; anything unreadable is shown as it is. */
 fun readableDate(value: String): String = runCatching { LocalDate.parse(value).format(dayFormat) }.getOrDefault(value)
 
+/** [readableDate], with the last two days by name. */
+fun dayTitle(date: String): String {
+    val today = LocalDate.now()
+    return when (date) {
+        today.toString() -> "Today"
+        today.minusDays(1).toString() -> "Yesterday"
+        else -> readableDate(date)
+    }
+}
+
 /** A row that opens the system date picker. A blank [value] means no date. */
 @Composable
 fun DateField(
@@ -364,6 +263,7 @@ fun DateField(
     value: String,
     onChange: (String) -> Unit,
     clearable: Boolean = false,
+    upToToday: Boolean = false,
 ) {
     val context = LocalContext.current
     CellRow(onClick = {
@@ -375,11 +275,11 @@ fun DateField(
             date.year,
             date.monthValue - 1,
             date.dayOfMonth,
-        ).show()
+        ).apply { if (upToToday) datePicker.maxDate = System.currentTimeMillis() }.show()
     }) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Text(
-            if (value.isBlank()) "None" else readableDate(value),
+            if (value.isBlank()) "None" else dayTitle(value),
             style = MaterialTheme.typography.bodyLarge,
             color = Apple.colors.secondaryLabel,
         )

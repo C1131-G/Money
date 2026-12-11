@@ -150,9 +150,9 @@ fun DashboardScreen(
         if (details) {
             item {
                 Spacer(Modifier.height(20.dp))
-                SegmentedControl(Period.entries.map { it.label }, period.ordinal, { period = Period.entries[it] })
-                Spacer(Modifier.height(8.dp))
                 InsetGroup {
+                    ChoiceField("Period", period.name, Period.entries.map { it.name to it.label }) { period = Period.valueOf(it) }
+                    CellDivider()
                     ChoiceField("Account", accountId, listOf("all" to "All accounts") + live.map { it.id to it.name }) {
                         accountId = it
                     }
