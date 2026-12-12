@@ -199,12 +199,10 @@ fun HomeBudgets(
     val current = LocalBudgets.current.filter { !it.deleted && it.month == month.toString() }
     val end = budgetPeriod(month, startDay).endInclusive
     SectionHeader("Budget until ${readableDate(end.toString())}")
-    if (current.isNotEmpty()) {
+    if (current.isEmpty()) {
+        InsetGroup { ActionCell("Set a budget", onOpen) }
+    } else {
         BudgetSummary(month, startDay, current, categories, operations)
-        Spacer(Modifier.height(12.dp))
-    }
-    InsetGroup {
-        ActionCell(if (current.isEmpty()) "Set a budget" else "Change budgets", onOpen)
     }
 }
 
