@@ -23,8 +23,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 27
-        versionName = "0.25.0"
+        versionCode = 28
+        versionName = "0.26.0"
         buildConfigField("String", "SUPABASE_URL", "\"${System.getenv("MONEY_SUPABASE_URL") ?: ""}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${System.getenv("MONEY_SUPABASE_PUBLISHABLE_KEY") ?: ""}\"")
     }

@@ -95,6 +95,20 @@ class UpcomingPaymentsTest {
     }
 
     @Test
+    fun payingTheRestOfTheBillLeavesTheEmiToPay() {
+        val paid = operations + entry("card_payment", 24_800, "2026-12-11")
+
+        assertEquals(
+            listOf(
+                listOf("2027-01-05", 86_988L, "EMI 1 of 2", false),
+                listOf("2027-01-05", 24_800L, "Other card spending", true),
+                listOf("2027-02-05", 86_988L, "EMI 2 of 2", false),
+            ),
+            lines(upcomingPayments(listOf(card), emptyList(), paid, today)),
+        )
+    }
+
+    @Test
     fun anUnpaidBillPastItsDateStaysListed() {
         val unpaid = card.copy(openingOwedMinor = 5_000)
 

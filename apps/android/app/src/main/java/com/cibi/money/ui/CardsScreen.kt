@@ -27,6 +27,7 @@ import com.cibi.money.data.cardOwed
 import com.cibi.money.data.emiInstallment
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.parseSignedAmountMinor
+import com.cibi.money.data.upcomingPayments
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -42,7 +43,7 @@ fun CardsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
-    onPay: (Card) -> Unit,
+    onPay: (Card, Long?) -> Unit,
     onBack: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
@@ -89,8 +90,13 @@ fun CardsScreen(
                     )
                 }
                 if (!card.deleted) {
+                    // Each EMI and the rest of each bill is paid by itself.
+                    upcomingPayments(listOf(card), emptyList(), operations, today).forEach { payment ->
+                        CellDivider()
+                        PaymentRow(payment, today, onPay = { onPay(card, payment.amountMinor) })
+                    }
                     CellDivider()
-                    ActionCell("Pay this card", { onPay(card) })
+                    ActionCell("Pay another amount", { onPay(card, null) })
                     CellDivider()
                     ActionCell("Refund or interest", { recording = card })
                 }

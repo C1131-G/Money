@@ -21,9 +21,6 @@ import com.cibi.money.data.DEFAULT_BUDGET_START_DAY
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
 import com.cibi.money.data.budgetMonth
-import com.cibi.money.data.budgetPeriod
-import com.cibi.money.data.budgetSpent
-import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.parseSignedAmountMinor
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -57,16 +54,14 @@ fun BudgetsScreen(
     var editing by remember { mutableStateOf<Category?>(null) }
     var creating by remember { mutableStateOf(false) }
     val current = budgets.filter { it.month == month && (!it.deleted || it.conflict) }
-    val planned = current.sumOf { it.limitMinor }
-    val spent = current.sumOf { budgetSpent(it, operations, startDay) }
-    val period = budgetPeriod(YearMonth.parse(month), startDay)
-    val dates = "${readableDate(period.start.toString())} – ${readableDate(period.endInclusive.toString())}"
     val listed =
         categories.filter {
             it.kind == "expense" &&
                 !it.deleted &&
                 (it.archivedAt == null || current.any { budget -> budget.categoryId == it.id })
         }
+    // Budgeted categories are in the summary; the rest are offered a limit below it.
+    val unbudgeted = listed.filter { category -> current.none { it.categoryId == category.id } }
     Page(
         "Budgets",
         "Monthly limits by category.",
@@ -84,42 +79,36 @@ fun BudgetsScreen(
                     month = budgetMonth(LocalDate.now(), startDay).toString()
                 }
             }
-            SectionFooter(dates)
+            Spacer(Modifier.height(12.dp))
         }
-        item {
-            SectionHeader("Totals")
-            InsetGroup {
-                ValueRow("Planned", formatAmountMinor(planned))
-                CellDivider()
-                ValueRow("Spent", formatAmountMinor(spent))
-                CellDivider()
-                ValueRow("Remaining", formatAmountMinor(planned - spent))
-            }
-            SectionFooter("Spending is expenses minus refunds in the same category between these dates.")
-        }
-        item {
-            SectionHeader("Categories")
-            InsetGroup {
-                if (listed.isEmpty()) NoteRow("Tap + to budget something, such as food or movies.")
-                listed.forEachIndexed { index, category ->
-                    val budget = current.firstOrNull { it.categoryId == category.id }
-                    val used = budget?.let { budgetSpent(it, operations, startDay) } ?: 0L
-                    if (index > 0) CellDivider()
-                    ValueRow(
-                        category.name,
-                        value = budget?.let { formatAmountMinor(it.limitMinor) } ?: "Set",
-                        detail = budget?.let { "${formatAmountMinor(used)} spent" },
-                        detailColor = if (budget != null && used > budget.limitMinor) Apple.colors.red else Apple.colors.secondaryLabel,
-                        chevron = true,
-                        onClick = { editing = category },
+        if (current.isNotEmpty()) {
+            item {
+                BudgetSummary(
+                    YearMonth.parse(month),
+                    startDay,
+                    current,
+                    categories,
+                    operations,
+                    onEdit = { editing = it },
+                ) { budget ->
+                    SyncRows(
+                        budget.pending,
+                        budget.conflict,
+                        onKeepMine = { submit { repository.resolveConflict(ownerId, "budget", budget.id, true) } },
+                        onUseCloud = { submit { repository.resolveConflict(ownerId, "budget", budget.id, false) } },
                     )
-                    if (budget != null) {
-                        SyncRows(
-                            budget.pending,
-                            budget.conflict,
-                            onKeepMine = { submit { repository.resolveConflict(ownerId, "budget", budget.id, true) } },
-                            onUseCloud = { submit { repository.resolveConflict(ownerId, "budget", budget.id, false) } },
-                        )
+                }
+                SectionFooter("Spending is expenses minus refunds in the same category between these dates.")
+            }
+        }
+        if (unbudgeted.isNotEmpty() || listed.isEmpty()) {
+            item {
+                SectionHeader("No limit yet")
+                InsetGroup {
+                    if (listed.isEmpty()) NoteRow("Tap + to budget something, such as food or movies.")
+                    unbudgeted.forEachIndexed { index, category ->
+                        if (index > 0) CellDivider()
+                        ValueRow(category.name, value = "Set", chevron = true, onClick = { editing = category })
                     }
                 }
             }

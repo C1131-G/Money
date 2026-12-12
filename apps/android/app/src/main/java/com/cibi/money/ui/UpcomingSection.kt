@@ -86,7 +86,12 @@ fun UpcomingSection(
                 InsetGroup {
                     inMonth.forEachIndexed { index, payment ->
                         if (index > 0) CellDivider(start = 72.dp)
-                        PaymentRow(payment, today, actions)
+                        PaymentRow(
+                            payment,
+                            today,
+                            onClick = if (payment.debt != null) actions.onLoans else actions.onCards,
+                            onPay = { actions.onPayDue(payment) },
+                        )
                     }
                 }
             }
@@ -98,10 +103,11 @@ private fun List<UpcomingPayment>.unpaidMinor() = filter { !it.paid }.sumOf { it
 
 /** The due date as a calendar tile, the amount and what it is for, then Pay or a tick. */
 @Composable
-private fun PaymentRow(
+fun PaymentRow(
     payment: UpcomingPayment,
     today: LocalDate,
-    actions: HomeActions,
+    onPay: () -> Unit,
+    onClick: (() -> Unit)? = null,
 ) {
     val overdue = !payment.paid && payment.dueOn.isBefore(today)
     val accent =
@@ -110,7 +116,7 @@ private fun PaymentRow(
             overdue -> Apple.colors.red
             else -> MaterialTheme.colorScheme.primary
         }
-    CellRow(onClick = if (payment.debt != null) actions.onLoans else actions.onCards) {
+    CellRow(onClick = onClick) {
         DateTile(payment.dueOn, accent)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
@@ -135,8 +141,8 @@ private fun PaymentRow(
         }
         if (payment.paid) {
             Icon(Icons.Filled.Check, contentDescription = "Paid", tint = Apple.colors.green)
-        } else if (payment.card != null || payment.debt != null) {
-            TintedButton(onClick = { actions.onPayDue(payment) }) { Text("Pay") }
+        } else {
+            TintedButton(onClick = onPay) { Text("Pay") }
         }
     }
 }

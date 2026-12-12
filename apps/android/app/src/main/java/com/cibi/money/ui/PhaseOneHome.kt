@@ -102,11 +102,11 @@ fun PhaseOneHome(
         tab = MORE
         section = page
     }
-    val payCard = { card: Card -> starting = EntryStart(EntryMode.TRANSFER, card.id) }
+    val payCard = { card: Card, amountMinor: Long? -> starting = EntryStart(EntryMode.TRANSFER, card.id, amountMinor) }
     val actions =
         HomeActions(
             onPayDue = { due ->
-                due.card?.let { starting = EntryStart(EntryMode.TRANSFER, it.id, due.amountMinor) }
+                due.card?.let { payCard(it, due.amountMinor) }
                 settling = due.debt
             },
             onAccounts = { open("Accounts") },

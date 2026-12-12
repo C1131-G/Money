@@ -11,7 +11,7 @@ data class UpcomingPayment(
     val amountMinor: Long,
     val detail: String,
     val paid: Boolean = false,
-    /** Set when it can be paid by itself: an EMI part or a whole card bill has its card, a loan its debt. */
+    /** What it is paid to: a card for an EMI part or the rest of a bill, a debt for a loan. */
     val card: Card? = null,
     val debt: Debt? = null,
 )
@@ -58,8 +58,11 @@ private fun cardPayments(
         val added =
             cardBilledAmount(card, charges, statement) -
                 cardBilledAmount(card, charges, lastStatementDate(card, statement.minusDays(1)))
-        // Money paid toward this bill goes to its EMI parts first.
+        val other = (added - parts.sumOf { it.amountMinor }).coerceAtLeast(0)
+        // Money paid toward this bill goes to its EMI parts first, unless it is exactly the rest of the bill.
         var covered = (added - unpaid).coerceAtLeast(0)
+        val otherPaidAlone = other > 0 && covered == other
+        if (otherPaidAlone) covered = 0
         var rest = unpaid
         parts.forEach { part ->
             val paidNow = minOf(covered, part.amountMinor)
@@ -74,13 +77,13 @@ private fun cardPayments(
                     UpcomingPayment(card.name, due, part.amountMinor, detail, paid = true)
                 }
         }
-        if (rest > 0 && !due.isAfter(end)) {
-            payments +=
-                if (parts.isEmpty()) {
-                    UpcomingPayment(card.name, due, rest, "Card bill", card = card)
-                } else {
-                    UpcomingPayment(card.name, due, rest, "Other card spending")
-                }
+        if (!due.isAfter(end)) {
+            val detail = if (parts.isEmpty()) "Card bill" else "Other card spending"
+            if (rest > 0) {
+                payments += UpcomingPayment(card.name, due, rest, detail, card = card)
+            } else if (parts.isNotEmpty() && other > 0) {
+                payments += UpcomingPayment(card.name, due, other, detail, paid = true)
+            }
         }
         statement = firstStatementDate(card, statement.plusDays(1))
         val total = cardBilledAmount(card, operations, statement)
