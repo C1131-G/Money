@@ -22,11 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
+import com.cibi.money.data.Card
 import com.cibi.money.data.Category
 import com.cibi.money.data.Debt
 import com.cibi.money.data.EntryMode
 import com.cibi.money.data.MoneyRepository
 import com.cibi.money.data.Operation
+import com.cibi.money.data.cardOwed
 import com.cibi.money.data.debtBreakdown
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.outstanding
@@ -39,11 +41,13 @@ import java.time.LocalDate
 fun DebtsScreen(
     ownerId: String,
     debts: List<Debt>,
+    cards: List<Card>,
     accounts: List<Account>,
     categories: List<Category>,
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
+    onCards: () -> Unit,
     onStart: (EntryStart) -> Unit,
 ) {
     var lending by rememberSaveable { mutableStateOf(true) }
@@ -57,8 +61,10 @@ fun DebtsScreen(
     var removing by remember { mutableStateOf<Operation?>(null) }
     var deleting by remember { mutableStateOf<Debt?>(null) }
 
-    fun owed(lent: Boolean) =
-        formatAmountMinor(debts.filter { !it.deleted && (it.kind == "lent") == lent }.sumOf { outstanding(it, operations) })
+    // What is owed on cards is money to pay too.
+    val owedOnCards = cards.filter { !it.deleted }.map { it to cardOwed(it, operations) }.filter { it.second > 0 }
+
+    fun owed(lent: Boolean) = debts.filter { !it.deleted && (it.kind == "lent") == lent }.sumOf { outstanding(it, operations) }
     val side = debts.filter { (it.kind == "lent") == lending }
     // Still part of the total to get back; shown so it is clear how much of it is doubtful.
     val defaulted = side.filter { !it.deleted && it.defaulted }.sumOf { outstanding(it, operations) }
@@ -83,14 +89,28 @@ fun DebtsScreen(
             }
             Spacer(Modifier.height(12.dp))
             SegmentedControl(
-                listOf("Get back ${owed(true)}", "To pay ${owed(false)}"),
+                listOf(
+                    "Get back ${formatAmountMinor(owed(true))}",
+                    "To pay ${formatAmountMinor(owed(false) + owedOnCards.sumOf { it.second })}",
+                ),
                 if (lending) 0 else 1,
                 { lending = it == 0 },
             )
             if (lending && defaulted > 0) SectionFooter("The total includes ${formatAmountMinor(defaulted)} marked Default.")
             Spacer(Modifier.height(12.dp))
         }
-        if (open.isEmpty()) {
+        if (!lending && owedOnCards.isNotEmpty()) {
+            item {
+                InsetGroup {
+                    owedOnCards.forEachIndexed { index, (card, amount) ->
+                        if (index > 0) CellDivider()
+                        ValueRow(card.name, formatAmountMinor(amount), detail = "Credit card", chevron = true, onClick = onCards)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        if (open.isEmpty() && (lending || owedOnCards.isEmpty())) {
             item {
                 InsetGroup { NoteRow(if (lending) "No money is out with anyone." else "You owe nothing.") }
                 Spacer(Modifier.height(12.dp))
@@ -100,6 +120,7 @@ fun DebtsScreen(
             DebtCard(
                 debt,
                 accounts,
+                cards,
                 operations,
                 expanded = openId == debt.id,
                 onToggle = { openId = if (openId == debt.id) null else debt.id },
@@ -159,7 +180,7 @@ fun DebtsScreen(
         )
     }
     settling?.let { debt ->
-        SettleSheet(ownerId, debt, accounts, operations, onDismiss = { settling = null }, onSave = {
+        SettleSheet(ownerId, debt, accounts, cards, operations, onDismiss = { settling = null }, onSave = {
             submit { repository.saveOperation(it) }
         })
     }
@@ -207,6 +228,7 @@ fun DebtsScreen(
 private fun DebtCard(
     debt: Debt,
     accounts: List<Account>,
+    cards: List<Card>,
     operations: List<Operation>,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -270,7 +292,8 @@ private fun DebtCard(
                         detail =
                             listOfNotNull(
                                 readableDate(entry.entryDate),
-                                account?.name ?: method?.takeIf { repayment }?.let { if (it == "cash") "Cash by hand" else "Bank" },
+                                account?.name ?: cards.firstOrNull { it.id == entry.cardId }?.name
+                                    ?: method?.takeIf { repayment }?.let { if (it == "cash") "Cash by hand" else "Bank" },
                                 entry.note.ifBlank { null },
                             ).joinToString(" · "),
                         chevron = true,

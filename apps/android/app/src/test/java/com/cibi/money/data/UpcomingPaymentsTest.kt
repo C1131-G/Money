@@ -109,6 +109,23 @@ class UpcomingPaymentsTest {
     }
 
     @Test
+    fun aLoanPaidWithTheCardIsOwedOnItsNextBillAndIsNotSpending() {
+        val debt = loan("Snapmint", 54_900, "2027-01-03")
+        val paid = operations + entry("debt_payment", 54_900, "2026-12-11").copy(debtId = debt.id)
+
+        assertEquals(cardOwed(card, operations) + 54_900, cardOwed(card, paid))
+        assertEquals(totalSpent(operations), totalSpent(paid))
+        assertEquals(
+            listOf(
+                listOf("2027-01-05", 86_988L, "EMI 1 of 2", false),
+                listOf("2027-01-05", 79_700L, "Other card spending", false),
+                listOf("2027-02-05", 86_988L, "EMI 2 of 2", false),
+            ),
+            lines(upcomingPayments(listOf(card), listOf(debt), paid, today)),
+        )
+    }
+
+    @Test
     fun anUnpaidBillPastItsDateStaysListed() {
         val unpaid = card.copy(openingOwedMinor = 5_000)
 

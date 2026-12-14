@@ -48,7 +48,7 @@ fun cardOwed(
     operations.filter { !it.deleted && it.cardId == card.id }.forEach { operation ->
         amount =
             when (operation.kind) {
-                "card_purchase", "card_interest" -> Math.addExact(amount, operation.amountMinor)
+                "card_purchase", "card_interest", "debt_payment" -> Math.addExact(amount, operation.amountMinor)
                 "card_refund", "card_payment" -> Math.subtractExact(amount, operation.amountMinor)
                 else -> amount
             }
@@ -96,7 +96,7 @@ fun cardCycleSpending(
         .filter { !it.deleted && it.cardId == card.id && it.entryDate > cutoff && it.entryDate <= today.toString() }
         .sumOf {
             when (it.kind) {
-                "card_purchase" -> it.amountMinor
+                "card_purchase", "debt_payment" -> it.amountMinor
                 "card_refund" -> -it.amountMinor
                 else -> 0L
             }
@@ -199,7 +199,7 @@ fun cardBilledAmount(
                 .filter { !it.deleted && it.cardId == card.id && it.entryDate <= cutoff }
                 .sumOf {
                     when (it.kind) {
-                        "card_purchase", "card_interest" -> billedPart(card, it, today)
+                        "card_purchase", "card_interest", "debt_payment" -> billedPart(card, it, today)
                         "card_refund", "card_payment" -> -it.amountMinor
                         else -> 0L
                     }

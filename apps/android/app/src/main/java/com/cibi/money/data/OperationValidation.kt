@@ -28,7 +28,9 @@ suspend fun validateOperation(
     require(operation.fromAccountId == null || operation.fromAccountId != operation.toAccountId)
     require((operation.categoryId != null) == (operation.kind in expenseKinds + incomeKinds))
     require((operation.debtId != null) == (operation.kind in debtKinds))
-    require((operation.cardId != null) == (operation.kind in cardKinds))
+    // Money owed to someone can also be paid back with a card, in place of an account.
+    val paidByCard = operation.kind == "debt_payment" && operation.cardId != null && operation.fromAccountId == null
+    require((operation.cardId != null) == (operation.kind in cardKinds) || paidByCard)
     require(operation.emiMonths == 0 || (operation.kind == "card_purchase" && operation.emiMonths in 2..MAX_EMI_MONTHS))
     for (id in listOfNotNull(operation.fromAccountId, operation.toAccountId)) {
         val account = requireNotNull(dao.account(id, operation.ownerId))

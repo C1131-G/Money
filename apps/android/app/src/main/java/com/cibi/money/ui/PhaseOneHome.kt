@@ -134,7 +134,17 @@ fun PhaseOneHome(
                         HOME -> DashboardScreen(accounts, categories, debts, cards, operations, legacy, actions)
                         ENTRIES -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
                         LENDING ->
-                            DebtsScreen(ownerId, debts, accounts, categories, operations, repository, submit) { starting = it }
+                            DebtsScreen(
+                                ownerId,
+                                debts,
+                                cards,
+                                accounts,
+                                categories,
+                                operations,
+                                repository,
+                                submit,
+                                actions.onCards,
+                            ) { starting = it }
                         INVEST -> InvestmentsScreen(ownerId, accounts, operations, repository, submit)
                         else ->
                             when (section) {
@@ -178,7 +188,7 @@ fun PhaseOneHome(
                     }
                 }
                 settling?.let { debt ->
-                    SettleSheet(ownerId, debt, accounts, operations, onDismiss = { settling = null }, onSave = {
+                    SettleSheet(ownerId, debt, accounts, cards, operations, onDismiss = { settling = null }, onSave = {
                         submit { repository.saveOperation(it) }
                     })
                 }

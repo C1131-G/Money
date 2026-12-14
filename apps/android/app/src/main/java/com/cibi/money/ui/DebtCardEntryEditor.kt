@@ -35,13 +35,6 @@ fun DebtCardEntryEditor(
 ) {
     val kinds =
         when {
-            card != null ->
-                listOf(
-                    "card_purchase" to "Purchase",
-                    "card_refund" to "Refund",
-                    "card_payment" to "Payment",
-                    "card_interest" to "Interest charge",
-                )
             debt?.kind == "lent" ->
                 listOf(
                     "lend" to "Lend more",
@@ -49,7 +42,14 @@ fun DebtCardEntryEditor(
                     "debt_interest_received" to "Receive interest",
                     "debt_writeoff" to "Write off as loss",
                 )
-            else -> listOf("borrow" to "Borrow more", "debt_payment" to "Repay", "debt_interest_charge" to "Interest charge")
+            debt != null -> listOf("borrow" to "Borrow more", "debt_payment" to "Repay", "debt_interest_charge" to "Interest charge")
+            else ->
+                listOf(
+                    "card_purchase" to "Purchase",
+                    "card_refund" to "Refund",
+                    "card_payment" to "Payment",
+                    "card_interest" to "Interest charge",
+                )
         }
     var kind by remember(existing?.id, debt?.id, card?.id) { mutableStateOf(existing?.kind ?: kinds.first().first) }
     var amount by remember(existing?.id) {
@@ -70,7 +70,9 @@ fun DebtCardEntryEditor(
     val fromAccount = kind in setOf("lend", "debt_payment", "card_payment")
     val toAccount = kind in setOf("borrow", "debt_collection", "debt_interest_received")
     val repayment = kind == "debt_payment" || kind == "debt_collection"
-    val usesAccount = (fromAccount || toAccount) && (!repayment || changesBalance)
+    // A repayment made with a card keeps it, and moves no account.
+    val paidByCard = existing?.cardId?.takeIf { debt != null && kind == "debt_payment" }
+    val usesAccount = paidByCard == null && (fromAccount || toAccount) && (!repayment || changesBalance)
     val categoryNeeded = kind in setOf("card_purchase", "card_refund", "card_interest", "debt_interest_charge", "debt_interest_received")
     val categoryKind = if (kind == "debt_interest_received") "income" else "expense"
     val parsedDate = runCatching { LocalDate.parse(date) }.getOrNull()
@@ -91,7 +93,7 @@ fun DebtCardEntryEditor(
             // A repayment that moves no balance may be older than the record of the debt.
             (parsedDate.toString() >= openedOn || (repayment && !usesAccount)) &&
             (!usesAccount || newCash || (chosenAccount != null && !startsLater)) &&
-            (!repayment || inCash != null) &&
+            (!repayment || paidByCard != null || inCash != null) &&
             (!categoryNeeded || categories.any { it.id == categoryId && it.kind == categoryKind }) &&
             note.length <= 500
     EditSheet(
@@ -115,7 +117,7 @@ fun DebtCardEntryEditor(
                         },
                     categoryId = if (categoryNeeded) categoryId else null,
                     paymentMethod =
-                        if (!repayment) {
+                        if (!repayment || paidByCard != null) {
                             null
                         } else if (inCash == true) {
                             "cash"
@@ -126,14 +128,14 @@ fun DebtCardEntryEditor(
                     entryDate = date,
                     createdAt = existing?.createdAt ?: Instant.now().toString(),
                     debtId = debt?.id,
-                    cardId = card?.id,
+                    cardId = if (debt == null) card?.id else paidByCard,
                 ),
             )
             onDismiss()
         },
     ) {
         SheetField(amount, { amount = it }, "Amount (₹)", KeyboardType.Decimal)
-        if (repayment) {
+        if (repayment && paidByCard == null) {
             SegmentedControl(
                 listOf("Cash by hand", "Bank"),
                 inCash?.let { if (it) 0 else 1 },
@@ -150,7 +152,7 @@ fun DebtCardEntryEditor(
                 categoryId = null
                 inCash = null
             }
-            if (repayment) {
+            if (repayment && paidByCard == null) {
                 CellDivider()
                 ToggleRow("Change my balance", changesBalance) {
                     changesBalance = it
