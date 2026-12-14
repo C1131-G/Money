@@ -283,6 +283,7 @@ private enum class EntryGroup(
 fun entryTitle(kind: String) =
     when (kind) {
         "debt_writeoff" -> "Written off"
+        "card_cash" -> "Cash from card"
         in investmentKinds -> investmentTitle(kind)
         else -> kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
@@ -307,4 +308,5 @@ private val entryKinds =
         "card_refund" to "Card refund",
         "card_payment" to "Card payment",
         "card_interest" to "Card interest",
+        "card_cash" to "Cash from card",
     ) + investmentKinds.map { it to investmentTitle(it) }

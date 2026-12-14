@@ -103,6 +103,7 @@ fun PhaseOneHome(
         section = page
     }
     val payCard = { card: Card, amountMinor: Long? -> starting = EntryStart(EntryMode.TRANSFER, card.id, amountMinor) }
+    val takeCash = { card: Card -> starting = EntryStart(EntryMode.TRANSFER, cashCardId = card.id) }
     val actions =
         HomeActions(
             onPayDue = { due ->
@@ -150,7 +151,18 @@ fun PhaseOneHome(
                             when (section) {
                                 "Accounts" -> AccountsScreen(ownerId, accounts, operations, repository, submit, back)
                                 "Credit cards" ->
-                                    CardsScreen(ownerId, cards, accounts, categories, operations, repository, submit, payCard, back)
+                                    CardsScreen(
+                                        ownerId,
+                                        cards,
+                                        accounts,
+                                        categories,
+                                        operations,
+                                        repository,
+                                        submit,
+                                        payCard,
+                                        takeCash,
+                                        back,
+                                    )
                                 "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit, back)
                                 "Savings goals" ->
                                     SavingsScreen(

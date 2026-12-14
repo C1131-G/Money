@@ -28,7 +28,7 @@ enum class EntryMode(
 fun entryMode(kind: String): EntryMode =
     when (kind) {
         "income" -> EntryMode.INCOME
-        "transfer", "card_payment" -> EntryMode.TRANSFER
+        "transfer", "card_payment", "card_cash" -> EntryMode.TRANSFER
         "lend" -> EntryMode.LEND
         "borrow" -> EntryMode.BORROW
         else -> EntryMode.SPEND
@@ -48,7 +48,12 @@ fun entryChoice(operation: Operation): EntryChoice {
     val card = operation.cardId?.let(::cardChoice)
     return when (entryMode(operation.kind)) {
         EntryMode.SPEND -> EntryChoice(card ?: operation.fromAccountId ?: operation.toAccountId, null, operation.categoryId)
-        EntryMode.TRANSFER -> EntryChoice(operation.fromAccountId, card ?: operation.toAccountId)
+        EntryMode.TRANSFER ->
+            if (operation.kind == "card_cash") {
+                EntryChoice(card, operation.toAccountId)
+            } else {
+                EntryChoice(operation.fromAccountId, card ?: operation.toAccountId)
+            }
         else -> EntryChoice(operation.fromAccountId, operation.toAccountId, operation.categoryId)
     }
 }
@@ -76,7 +81,8 @@ fun withChoice(
     val card =
         when (mode) {
             EntryMode.SPEND -> choice.from?.chosenCardId()
-            EntryMode.TRANSFER -> choice.to?.chosenCardId()
+            // A card chosen to move money to is being paid; one chosen to move from gives cash.
+            EntryMode.TRANSFER -> choice.to?.chosenCardId() ?: choice.from?.chosenCardId()
             else -> null
         }
     val kind =
@@ -88,7 +94,12 @@ fun withChoice(
                     if (refund) "refund" else "expense"
                 }
             EntryMode.INCOME -> "income"
-            EntryMode.TRANSFER -> if (card != null) "card_payment" else "transfer"
+            EntryMode.TRANSFER ->
+                when {
+                    choice.to?.chosenCardId() != null -> "card_payment"
+                    card != null -> "card_cash"
+                    else -> "transfer"
+                }
             EntryMode.LEND -> "lend"
             EntryMode.BORROW -> "borrow"
         }
@@ -96,13 +107,13 @@ fun withChoice(
         when {
             !mode.usesFrom -> null
             mode == EntryMode.SPEND -> choice.from.takeIf { card == null && !refund }
-            else -> choice.from
+            else -> choice.from?.takeIf { it.chosenCardId() == null }
         }
     val to =
         when {
             mode == EntryMode.SPEND -> choice.from.takeIf { card == null && refund }
             !mode.usesTo -> null
-            else -> choice.to.takeIf { card == null }
+            else -> choice.to?.takeIf { it.chosenCardId() == null }
         }
     return operation.copy(
         kind = kind,

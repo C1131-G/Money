@@ -45,7 +45,7 @@ private val moneyIn =
         withdrawKinds
 
 // Money that only moves between your own places is neither earned nor spent.
-private val moneyMoved = setOf("transfer", "card_payment")
+private val moneyMoved = setOf("transfer", "card_payment", "card_cash")
 
 /** One entry in a list: what it was, where it went, and the amount. */
 @Composable
@@ -63,6 +63,7 @@ fun EntryRow(
         when (operation.kind) {
             "transfer" -> "$from → $to"
             "card_payment" -> "Paid ${card ?: "card"}"
+            "card_cash" -> "${card ?: "Card"} → $to"
             "lend" -> "Lent to ${person ?: "someone"}"
             "borrow" -> "Borrowed from ${person ?: "someone"}"
             "debt_collection" -> "${person ?: "Someone"} paid you back"
@@ -75,6 +76,7 @@ fun EntryRow(
             when (operation.kind) {
                 "transfer" -> "Transfer"
                 "card_payment" -> from
+                "card_cash" -> "Cash from card"
                 in investmentKinds -> entryTitle(operation.kind)
                 else -> card ?: from ?: to
             },

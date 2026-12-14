@@ -2,14 +2,15 @@ package com.cibi.money.data
 
 import java.time.LocalDate
 
-private val accountIn = setOf("income", "refund", "adjustment_in", "transfer", "borrow", "debt_collection", "debt_interest_received")
+private val accountIn =
+    setOf("income", "refund", "adjustment_in", "transfer", "borrow", "debt_collection", "debt_interest_received", "card_cash")
 private val accountOut = setOf("expense", "adjustment_out", "transfer", "lend", "debt_payment", "card_payment")
 private val expenseKinds = setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge")
 private val incomeKinds = setOf("income", "debt_interest_received")
 private val lentDebtKinds = setOf("lend", "debt_collection", "debt_interest_received", "debt_writeoff")
 private val debtKinds = lentDebtKinds + setOf("borrow", "debt_payment", "debt_interest_charge")
 private val repaymentKinds = setOf("debt_payment", "debt_collection")
-private val cardKinds = setOf("card_purchase", "card_refund", "card_payment", "card_interest")
+private val cardKinds = setOf("card_purchase", "card_refund", "card_payment", "card_interest", "card_cash")
 
 suspend fun validateOperation(
     operation: Operation,

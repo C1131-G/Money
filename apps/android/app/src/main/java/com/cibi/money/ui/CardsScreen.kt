@@ -42,6 +42,7 @@ fun CardsScreen(
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
     onPay: (Card, Long?) -> Unit,
+    onTakeCash: (Card) -> Unit,
     onBack: () -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
@@ -86,6 +87,8 @@ fun CardsScreen(
                     CellDivider()
                     ActionCell("Pay another amount", { onPay(card, null) })
                     CellDivider()
+                    ActionCell("Take cash to bank", { onTakeCash(card) })
+                    CellDivider()
                     ActionCell("Refund or interest", { recording = card })
                 }
                 SyncRows(
@@ -97,7 +100,12 @@ fun CardsScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
-        item { SectionFooter("Card purchases count as spending right away. Paying the card only reduces what you owe.") }
+        item {
+            SectionFooter(
+                "Card purchases count as spending right away. Cash taken to your bank goes on the bill but isn't spending. " +
+                    "Paying the card only reduces what you owe.",
+            )
+        }
     }
     if (creating) {
         CardEditor(null, onDismiss = { creating = false }, onSave = { name, opening, statement, due, limit ->

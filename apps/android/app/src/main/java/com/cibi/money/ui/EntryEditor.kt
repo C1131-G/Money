@@ -48,11 +48,15 @@ private fun emiPicks(
             Pick(months.toString(), "$months month EMI", monthly)
         }
 
-/** How the add sheet opens. [payCardId] starts a payment of that card, of [payMinor] when given. */
+/**
+ * How the add sheet opens. [payCardId] starts a payment of that card, of [payMinor] when given.
+ * [cashCardId] starts taking cash from that card into an account.
+ */
 data class EntryStart(
     val mode: EntryMode = EntryMode.SPEND,
     val payCardId: String? = null,
     val payMinor: Long? = null,
+    val cashCardId: String? = null,
 )
 
 /** What the sheet hands back. [newCategory] is a category to make first and give the entry. */
@@ -103,7 +107,10 @@ fun EntryEditor(
     }
     // Only what was tapped here; everything else follows the last entry of this kind.
     var picked by remember(existing?.id) {
-        mutableStateOf(existing?.let(::entryChoice) ?: EntryChoice(to = payCard?.let { cardChoice(it.id) }))
+        mutableStateOf(
+            existing?.let(::entryChoice)
+                ?: EntryChoice(from = start.cashCardId?.let(::cardChoice), to = payCard?.let { cardChoice(it.id) }),
+        )
     }
     var refund by remember(existing?.id) { mutableStateOf(existing?.kind?.endsWith("refund") == true) }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
@@ -117,7 +124,13 @@ fun EntryEditor(
     val ownAccounts = accountPicks(accounts, used)
     val creditCards = cardPicks(cards, operations)
     // Cards come first so they are not lost below several accounts.
-    val fromPicks = if (mode == EntryMode.SPEND) creditCards + ownAccounts else ownAccounts
+    val fromPicks =
+        when (mode) {
+            EntryMode.SPEND -> creditCards + ownAccounts
+            // Moving from a card takes cash from it, so it is listed after the accounts.
+            EntryMode.TRANSFER -> ownAccounts + creditCards
+            else -> ownAccounts
+        }
     val toPicks = if (mode == EntryMode.TRANSFER) creditCards + ownAccounts else ownAccounts
     val categoryKind = if (mode == EntryMode.INCOME) "income" else "expense"
     val counts = operations.filter { !it.deleted }.groupingBy { it.categoryId }.eachCount()
@@ -135,12 +148,15 @@ fun EntryEditor(
     ) = wanted.firstOrNull { value -> options.any { it.value == value } }
 
     val from = first(fromPicks, picked.from, last.from, fromPicks.firstOrNull()?.value)
-    val remembered = first(toPicks, picked.to, last.to.takeIf { it != from })
+    // Cash taken from a card can only go to an account.
+    val fromCard = from?.chosenCardId() != null
+    val targets = if (mode == EntryMode.TRANSFER && fromCard) ownAccounts else toPicks
+    val remembered = first(targets, picked.to, last.to.takeIf { it != from })
     val to =
         when {
-            mode != EntryMode.TRANSFER -> remembered ?: toPicks.firstOrNull()?.value
+            mode != EntryMode.TRANSFER -> remembered ?: targets.firstOrNull()?.value
             // A transfer starts toward another account, or toward a card when there is no other.
-            picked.to == null && remembered == null -> (ownAccounts + creditCards).firstOrNull { it.value != from }?.value
+            remembered == null -> targets.firstOrNull { it.value != from }?.value
             else -> remembered
         }
     val categoryId =
@@ -191,7 +207,12 @@ fun EntryEditor(
             existing != null -> "Save changes"
             mode == EntryMode.SPEND -> if (refund) "Save refund" else "Save expense"
             mode == EntryMode.INCOME -> "Save income"
-            mode == EntryMode.TRANSFER -> if (to?.chosenCardId() != null) "Pay card" else "Transfer"
+            mode == EntryMode.TRANSFER ->
+                when {
+                    to?.chosenCardId() != null -> "Pay card"
+                    from?.chosenCardId() != null -> "Take from card"
+                    else -> "Transfer"
+                }
             mode == EntryMode.LEND -> "Save lending"
             else -> "Save borrowing"
         }
@@ -256,13 +277,16 @@ fun EntryEditor(
                 operations.filter { it.id != existing?.id },
             )
         }
-        val paying = cards.firstOrNull { it.id == to?.chosenCardId() }.takeIf { mode == EntryMode.TRANSFER && existing == null }
-        paying?.let { card ->
+        // Paying a card frees its limit; taking cash from it uses the limit.
+        val paying = to?.chosenCardId()
+        val moved = cards.firstOrNull { it.id == (paying ?: from?.chosenCardId()) }
+        moved.takeIf { mode == EntryMode.TRANSFER && existing == null }?.let { card ->
             cardAvailable(card, operations)?.let { available ->
                 InsetGroup {
                     ValueRow("${card.name} available now", formatAmountMinor(available))
                     CellDivider()
-                    ValueRow("After this payment", formatAmountMinor(available + (amountMinor ?: 0)))
+                    val change = (amountMinor ?: 0) * if (paying != null) 1 else -1
+                    ValueRow(if (paying != null) "After this payment" else "After this", formatAmountMinor(available + change))
                 }
             }
         }
@@ -302,7 +326,7 @@ fun EntryEditor(
                     CellDivider()
                 }
                 if (mode.usesTo) {
-                    val options = if (mode == EntryMode.TRANSFER) toPicks.filter { it.value != from } else toPicks
+                    val options = if (mode == EntryMode.TRANSFER) targets.filter { it.value != from } else targets
                     PickRow(if (mode == EntryMode.TRANSFER) "To" else "Into", options, to) {
                         picked = picked.copy(from = from, to = it)
                     }

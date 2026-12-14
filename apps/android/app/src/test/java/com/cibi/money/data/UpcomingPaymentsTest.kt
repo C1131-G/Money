@@ -154,6 +154,26 @@ class UpcomingPaymentsTest {
     }
 
     @Test
+    fun cashFromACardBilledOnThe20thIsDueThe5thAndIsNotSpending() {
+        val billed = card.copy(openingOwedMinor = 0, statementDay = 20)
+        val choice = EntryChoice(from = cardChoice(card.id), to = "bank")
+        val taken =
+            listOf("2026-12-20" to 100_000L, "2026-12-21" to 50_000L).map { (date, amount) ->
+                withChoice(entry("transfer", amount, date).copy(cardId = null), EntryMode.TRANSFER, choice)
+            }
+
+        assertEquals(listOf("card_cash", "bank"), listOf(taken[0].kind, taken[0].toAccountId))
+        assertEquals(0L, totalSpent(spendingOperations(listOf(billed), taken)))
+        assertEquals(
+            listOf(
+                listOf("2027-01-05", 100_000L, "Card bill", false),
+                listOf("2027-02-05", 50_000L, "Card bill", false),
+            ),
+            lines(upcomingPayments(listOf(billed), emptyList(), taken, LocalDate.parse("2027-01-01"))),
+        )
+    }
+
+    @Test
     fun anUnpaidBillPastItsDateStaysListed() {
         val unpaid = card.copy(openingOwedMinor = 5_000)
 
