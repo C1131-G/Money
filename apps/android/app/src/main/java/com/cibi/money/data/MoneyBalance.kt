@@ -19,8 +19,10 @@ fun totalIncome(operations: List<Operation>) =
 
 fun totalSpent(operations: List<Operation>) =
     operations
-        .filter { !it.deleted && it.kind in setOf("expense", "card_purchase", "card_interest", "debt_interest_charge", "debt_writeoff") }
-        .sumOf { it.amountMinor } -
+        .filter {
+            !it.deleted &&
+                it.kind in setOf("expense", "card_purchase", "card_interest", CARD_OLD_DEBT, "debt_interest_charge", "debt_writeoff")
+        }.sumOf { it.amountMinor } -
         operations.filter { !it.deleted && it.kind in setOf("refund", "card_refund") }.sumOf { it.amountMinor }
 
 fun budgetSpent(

@@ -126,6 +126,21 @@ class UpcomingPaymentsTest {
     }
 
     @Test
+    fun theNextCardBillIsOneEmiPartAndTheSpending() {
+        val payments = upcomingPayments(listOf(card), emptyList(), operations, today)
+
+        assertEquals(LocalDate.parse("2027-01-05") to 111_788L, nextCardBill(payments, today))
+    }
+
+    @Test
+    fun onlyPayingWhatWasAlreadyOwedAddsToSpending() {
+        val owing = card.copy(openingOwedMinor = 1_621_000)
+        val later = operations + entry("card_payment", 24_800, "2027-01-04")
+
+        assertEquals(totalSpent(later) + 1_621_000, totalSpent(later + cardDebtPaid(listOf(owing), later)))
+    }
+
+    @Test
     fun anUnpaidBillPastItsDateStaysListed() {
         val unpaid = card.copy(openingOwedMinor = 5_000)
 

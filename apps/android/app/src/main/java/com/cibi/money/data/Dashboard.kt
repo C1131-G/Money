@@ -4,7 +4,43 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 private val spendingKinds =
-    setOf("expense", "refund", "card_purchase", "card_refund", "card_interest", "debt_interest_charge", "debt_writeoff")
+    setOf(
+        "expense",
+        "refund",
+        "card_purchase",
+        "card_refund",
+        "card_interest",
+        CARD_OLD_DEBT,
+        "debt_interest_charge",
+        "debt_writeoff",
+    )
+
+/** The category spending on [cardDebtPaid] is listed under. */
+const val CARD_BILL_CATEGORY = "card-bill"
+internal const val CARD_OLD_DEBT = "card_old_debt"
+
+/**
+ * Debt already on a card when it was added has no purchases here, so paying it is the only time it
+ * can count as spending. Returns that part of each card payment, oldest payments first, to be
+ * summed along with the entries. Later payments only pay for purchases already counted.
+ */
+fun cardDebtPaid(
+    cards: List<Card>,
+    operations: List<Operation>,
+): List<Operation> =
+    cards.flatMap { card ->
+        var unpaid = card.openingOwedMinor
+        operations
+            .filter { !it.deleted && it.cardId == card.id && it.kind == "card_payment" }
+            .sortedWith(compareBy<Operation> { it.entryDate }.thenBy { it.createdAt })
+            .mapNotNull { payment ->
+                val part = minOf(unpaid, payment.amountMinor)
+                unpaid -= part
+                payment
+                    .copy(kind = CARD_OLD_DEBT, amountMinor = part, categoryId = CARD_BILL_CATEGORY, note = "${card.name} bill")
+                    .takeIf { part > 0 }
+            }
+    }
 
 /** The time filter on the home dashboard. */
 enum class Period(

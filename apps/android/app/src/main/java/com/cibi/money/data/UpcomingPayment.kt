@@ -40,6 +40,16 @@ fun upcomingPayments(
     return (bills + loans).sortedBy { it.dueOn }
 }
 
+/** What the cards want next: everything unpaid up to the first due date still to come, and that date. */
+fun nextCardBill(
+    payments: List<UpcomingPayment>,
+    today: LocalDate,
+): Pair<LocalDate, Long>? {
+    val unpaid = payments.filter { it.card != null && !it.paid }
+    val due = unpaid.firstOrNull { !it.dueOn.isBefore(today) }?.dueOn ?: unpaid.lastOrNull()?.dueOn ?: return null
+    return due to unpaid.filter { !it.dueOn.isAfter(due) }.sumOf { it.amountMinor }
+}
+
 /** The unpaid bill, then what each coming bill adds to it, split into its EMI parts and the rest. */
 private fun cardPayments(
     card: Card,

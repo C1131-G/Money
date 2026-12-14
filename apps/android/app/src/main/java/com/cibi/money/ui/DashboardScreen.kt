@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Account
+import com.cibi.money.data.CARD_BILL_CATEGORY
 import com.cibi.money.data.Card
 import com.cibi.money.data.Category
 import com.cibi.money.data.Debt
@@ -37,12 +38,15 @@ import com.cibi.money.data.LegacyEntry
 import com.cibi.money.data.Operation
 import com.cibi.money.data.Period
 import com.cibi.money.data.balance
+import com.cibi.money.data.cardAvailable
+import com.cibi.money.data.cardDebtPaid
 import com.cibi.money.data.cardOwed
 import com.cibi.money.data.compactAmount
 import com.cibi.money.data.formatAmountMinor
 import com.cibi.money.data.invested
 import com.cibi.money.data.investmentTypes
 import com.cibi.money.data.monthlySpending
+import com.cibi.money.data.nextCardBill
 import com.cibi.money.data.outstanding
 import com.cibi.money.data.spendingByCategory
 import com.cibi.money.data.spendingEntries
@@ -74,8 +78,10 @@ fun DashboardScreen(
     val live = accounts.filter { !it.deleted }
     val open = live.filter { it.archivedAt == null }
     val available = live.sumOf { balance(it, operations) }
+    // Spending also counts paying off what was already on a card.
+    val counted = operations + cardDebtPaid(cards, operations)
     val filtered =
-        operations.filter {
+        counted.filter {
             !it.deleted && (accountId == "all" || it.fromAccountId == accountId || it.toAccountId == accountId)
         }
     val inPeriod = filtered.filter { period.includes(it.entryDate, today) }
@@ -83,10 +89,11 @@ fun DashboardScreen(
     val spent = totalSpent(inPeriod)
     val byCategory = spendingByCategory(inPeriod)
     val trend = monthlySpending(filtered, today)
-    val thisMonth = operations.filter { !it.deleted && Period.MONTH.includes(it.entryDate, today) }
+    val thisMonth = counted.filter { !it.deleted && Period.MONTH.includes(it.entryDate, today) }
     val ownCards = cards.filter { !it.deleted }
     val upcoming = upcomingPayments(cards, debts, operations, today)
     val onCards = ownCards.sumOf { cardOwed(it, operations) }
+    val limited = ownCards.filter { it.limitMinor > 0 }
     val youOwe = debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } + onCards
     val owedToYou = debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) }
     val conflicts =
@@ -94,7 +101,16 @@ fun DashboardScreen(
 
     Page("Cmon", "Your money today.") {
         item {
-            BalanceCard(available, onCards.takeIf { ownCards.isNotEmpty() }, totalIncome(thisMonth), totalSpent(thisMonth))
+            BalanceCard(
+                available,
+                CardFigures(
+                    nextCardBill(upcoming, today),
+                    limitLeftMinor = limited.sumOf { cardAvailable(it, operations) ?: 0 }.takeIf { limited.isNotEmpty() },
+                    limitMinor = limited.sumOf { it.limitMinor },
+                ).takeIf { ownCards.isNotEmpty() },
+                totalIncome(thisMonth),
+                totalSpent(thisMonth),
+            )
             if (live.isEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(onClick = actions.onAccounts, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
@@ -162,7 +178,9 @@ fun DashboardScreen(
                     val total = byCategory.sumOf { it.second }
                     byCategory.forEach { (categoryId, amount) ->
                         val key = categoryId ?: "writeoff"
-                        val name = categories.firstOrNull { it.id == categoryId }?.name ?: "Written off"
+                        val name =
+                            categories.firstOrNull { it.id == categoryId }?.name
+                                ?: if (categoryId == CARD_BILL_CATEGORY) "Card bill" else "Written off"
                         BarRow(
                             name,
                             amount,

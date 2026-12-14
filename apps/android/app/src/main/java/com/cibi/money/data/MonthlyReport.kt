@@ -64,6 +64,7 @@ fun monthlyReport(
                 )
             }
         }
+    val oldCardDebt = cardDebtPaid(cards, throughEnd).filter { it.entryDate.startsWith(month.toString()) }
     // A budget period can run into the next month, past the report's own end.
     val upToToday = operations.filter { it.entryDate <= asOf.toString() }
     val monthBudgets = budgets.filter { !it.deleted && it.month == month.toString() }
@@ -79,7 +80,7 @@ fun monthlyReport(
     return MonthlyReport(
         month = month,
         incomeMinor = totalIncome(entries),
-        expenseMinor = totalSpent(entries),
+        expenseMinor = totalSpent(entries + oldCardDebt),
         budgetLimitMinor = monthBudgets.sumOf { it.limitMinor },
         budgetSpentMinor = budgetLines.sumOf { it.spentMinor },
         budgetLines = budgetLines,
@@ -109,7 +110,9 @@ fun monthlyReport(
             cards.filter { it.openedOn <= end && (it.deletedAt == null || it.deletedAt.take(10) > end) }.map { card ->
                 ReportLine(card.name, cardOwed(card, throughEnd), entries.filter { it.cardId == card.id })
             },
-        categories = categoryLines,
+        categories =
+            categoryLines +
+                listOfNotNull(ReportLine("Card bill", totalSpent(oldCardDebt), oldCardDebt).takeIf { oldCardDebt.isNotEmpty() }),
         entries = entries,
     )
 }
