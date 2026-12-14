@@ -34,17 +34,11 @@ class HomeActions(
     val onInvestments: () -> Unit,
 )
 
-/** What the home page says about the cards: the next bill and its date, and the limit still free. */
-data class CardFigures(
-    val bill: Pair<LocalDate, Long>?,
-    val limitLeftMinor: Long?,
-    val limitMinor: Long,
-)
-
 @Composable
 fun BalanceCard(
     availableMinor: Long,
-    cards: CardFigures?,
+    /** The next card bill and its due date, when there is one. */
+    cardBill: Pair<LocalDate, Long>?,
     incomeMinor: Long,
     spentMinor: Long,
 ) {
@@ -58,18 +52,12 @@ fun BalanceCard(
         Text("Total you have", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
         Text(formatAmountMinor(availableMinor), style = MaterialTheme.typography.displaySmall, color = Color.White)
         Spacer(Modifier.height(16.dp))
-        if (cards != null) {
-            val billMinor = cards.bill?.second ?: 0
+        cardBill?.let { (due, billMinor) ->
             Row {
-                val by = cards.bill?.let { " by ${it.first.format(dayMonth)}" }.orEmpty()
-                Figure("Card bill to pay$by", billMinor, Modifier.weight(1f))
+                Figure("Card bill to pay by ${due.format(dayMonth)}", billMinor, Modifier.weight(1f))
                 Figure("Left after paying it", availableMinor - billMinor, Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
-            cards.limitLeftMinor?.let {
-                Figure("Card limit left of ${formatAmountMinor(cards.limitMinor)}", it, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-            }
         }
         Row {
             Figure("Income this month", incomeMinor, Modifier.weight(1f))

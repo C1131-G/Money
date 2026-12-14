@@ -10,36 +10,71 @@ private val spendingKinds =
         "card_purchase",
         "card_refund",
         "card_interest",
-        CARD_OLD_DEBT,
+        PAID_OUT,
         "debt_interest_charge",
         "debt_writeoff",
     )
 
-/** The category spending on [cardDebtPaid] is listed under. */
+/** The categories money that is not a purchase is listed under in spending. */
 const val CARD_BILL_CATEGORY = "card-bill"
-internal const val CARD_OLD_DEBT = "card_old_debt"
+const val LENT_CATEGORY = "lent"
+const val REPAID_CATEGORY = "repaid"
+internal const val PAID_OUT = "paid_out"
 
 /**
- * Debt already on a card when it was added has no purchases here, so paying it is the only time it
- * can count as spending. Returns that part of each card payment, oldest payments first, to be
- * summed along with the entries. Later payments only pay for purchases already counted.
+ * The entries to total spending from: purchases, and also money paid out by lending, paying back
+ * what was borrowed, or paying off what was already owed on a card when it was added. Nothing is
+ * counted twice, so later card bills, and interest or write-offs of money already counted, are left out.
  */
-fun cardDebtPaid(
+fun spendingOperations(
+    cards: List<Card>,
+    operations: List<Operation>,
+): List<Operation> {
+    val live = operations.filter { !it.deleted }
+    // A repayment that was only recorded moved none of your money.
+    val handedOver =
+        live.filter { (it.kind == "lend" || it.kind == "debt_payment") && (it.fromAccountId != null || it.cardId != null) }
+    val lentTo = handedOver.filter { it.kind == "lend" }.map { it.debtId }.toSet()
+    val entries =
+        live.filterNot { it.kind == "debt_interest_charge" || (it.kind == "debt_writeoff" && it.debtId in lentTo) }
+    val paidOut =
+        handedOver.map {
+            val lent = it.kind == "lend"
+            it.copy(
+                kind = PAID_OUT,
+                categoryId = if (lent) LENT_CATEGORY else REPAID_CATEGORY,
+                note = it.note.ifBlank { if (lent) "Lent" else "Paid back" },
+            )
+        }
+    return entries + paidOut + oldCardDebtPaid(cards, live)
+}
+
+/** The part of each card payment that pays off what was owed when the card was added, oldest first. */
+private fun oldCardDebtPaid(
     cards: List<Card>,
     operations: List<Operation>,
 ): List<Operation> =
     cards.flatMap { card ->
         var unpaid = card.openingOwedMinor
         operations
-            .filter { !it.deleted && it.cardId == card.id && it.kind == "card_payment" }
+            .filter { it.cardId == card.id && it.kind == "card_payment" }
             .sortedWith(compareBy<Operation> { it.entryDate }.thenBy { it.createdAt })
             .mapNotNull { payment ->
                 val part = minOf(unpaid, payment.amountMinor)
                 unpaid -= part
                 payment
-                    .copy(kind = CARD_OLD_DEBT, amountMinor = part, categoryId = CARD_BILL_CATEGORY, note = "${card.name} bill")
+                    .copy(kind = PAID_OUT, amountMinor = part, categoryId = CARD_BILL_CATEGORY, note = "${card.name} bill")
                     .takeIf { part > 0 }
             }
+    }
+
+/** The name of a spending category that is not one of the user's own. */
+fun otherSpendingName(categoryId: String?) =
+    when (categoryId) {
+        CARD_BILL_CATEGORY -> "Card bill"
+        LENT_CATEGORY -> "Lent"
+        REPAID_CATEGORY -> "Paid back"
+        else -> "Written off"
     }
 
 /** The time filter on the home dashboard. */

@@ -45,9 +45,11 @@ fun monthlyReport(
     val end = minOf(month.atEndOfMonth(), asOf).toString()
     val throughEnd = operations.filter { !it.deleted && it.entryDate <= end }
     val entries = throughEnd.filter { it.entryDate.startsWith(month.toString()) }
+    val spending = spendingOperations(cards, throughEnd).filter { it.entryDate.startsWith(month.toString()) }
     val categoryLines =
         categories.mapNotNull { category ->
-            val matching = entries.filter { it.categoryId == category.id }
+            val counted = if (category.kind == "income") entries else spending
+            val matching = counted.filter { it.categoryId == category.id }
             if (matching.isEmpty()) {
                 null
             } else {
@@ -64,7 +66,6 @@ fun monthlyReport(
                 )
             }
         }
-    val oldCardDebt = cardDebtPaid(cards, throughEnd).filter { it.entryDate.startsWith(month.toString()) }
     // A budget period can run into the next month, past the report's own end.
     val upToToday = operations.filter { it.entryDate <= asOf.toString() }
     val monthBudgets = budgets.filter { !it.deleted && it.month == month.toString() }
@@ -80,7 +81,7 @@ fun monthlyReport(
     return MonthlyReport(
         month = month,
         incomeMinor = totalIncome(entries),
-        expenseMinor = totalSpent(entries + oldCardDebt),
+        expenseMinor = totalSpent(spending),
         budgetLimitMinor = monthBudgets.sumOf { it.limitMinor },
         budgetSpentMinor = budgetLines.sumOf { it.spentMinor },
         budgetLines = budgetLines,
@@ -112,7 +113,9 @@ fun monthlyReport(
             },
         categories =
             categoryLines +
-                listOfNotNull(ReportLine("Card bill", totalSpent(oldCardDebt), oldCardDebt).takeIf { oldCardDebt.isNotEmpty() }),
+                spending.filter { it.kind == PAID_OUT }.groupBy { it.categoryId }.map { (category, paid) ->
+                    ReportLine(otherSpendingName(category), totalSpent(paid), paid)
+                },
         entries = entries,
     )
 }

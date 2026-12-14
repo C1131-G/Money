@@ -259,12 +259,12 @@ fun EntriesScreen(
     }
 }
 
-/** The parts of the list, so day to day spending is not mixed with lending and investments. */
+/** The parts of the list. Investments are kept apart from day to day money. */
 private enum class EntryGroup(
     val label: String,
     val subtitle: String,
 ) {
-    DAILY("Daily spending", "Daily spending."),
+    DAILY("Spending and lending", "Spending, lending and borrowing."),
     LENDING("Lending", "Lending and borrowing."),
     INVEST("Investments", "Investments."),
     ALL("Everything", "Every movement of money."),
@@ -272,7 +272,7 @@ private enum class EntryGroup(
 
     fun includes(operation: Operation) =
         when (this) {
-            DAILY -> operation.debtId == null && operation.kind !in investmentKinds
+            DAILY -> operation.kind !in investmentKinds
             LENDING -> operation.debtId != null
             INVEST -> operation.kind in investmentKinds
             ALL -> true

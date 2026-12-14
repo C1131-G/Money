@@ -137,7 +137,20 @@ class UpcomingPaymentsTest {
         val owing = card.copy(openingOwedMinor = 1_621_000)
         val later = operations + entry("card_payment", 24_800, "2027-01-04")
 
-        assertEquals(totalSpent(later) + 1_621_000, totalSpent(later + cardDebtPaid(listOf(owing), later)))
+        assertEquals(totalSpent(later) + 1_621_000, totalSpent(spendingOperations(listOf(owing), later)))
+    }
+
+    @Test
+    fun lendingAndPartRepaymentsAreSpentUnlessOnlyRecorded() {
+        val moved =
+            listOf(
+                entry("lend", 5_000, "2026-12-11").copy(cardId = null, fromAccountId = "bank", debtId = "a"),
+                entry("debt_payment", 3_000, "2026-12-11").copy(cardId = null, fromAccountId = "bank", debtId = "b"),
+                entry("debt_writeoff", 5_000, "2026-12-12").copy(cardId = null, debtId = "a"),
+                entry("debt_payment", 900, "2026-12-11").copy(cardId = null, debtId = "b"),
+            )
+
+        assertEquals(8_000L, totalSpent(spendingOperations(emptyList(), moved)))
     }
 
     @Test
