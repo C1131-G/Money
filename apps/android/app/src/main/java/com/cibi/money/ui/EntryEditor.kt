@@ -128,7 +128,7 @@ fun EntryEditor(
         when (mode) {
             EntryMode.SPEND -> creditCards + ownAccounts
             // Moving from a card takes cash from it, so it is listed after the accounts.
-            EntryMode.TRANSFER -> ownAccounts + creditCards
+            EntryMode.TRANSFER, EntryMode.LEND -> ownAccounts + creditCards
             else -> ownAccounts
         }
     val toPicks = if (mode == EntryMode.TRANSFER) creditCards + ownAccounts else ownAccounts
@@ -277,10 +277,10 @@ fun EntryEditor(
                 operations.filter { it.id != existing?.id },
             )
         }
-        // Paying a card frees its limit; taking cash from it uses the limit.
-        val paying = to?.chosenCardId()
+        // Paying a card frees its limit; taking cash or lending from it uses the limit.
+        val paying = to?.chosenCardId().takeIf { mode == EntryMode.TRANSFER }
         val moved = cards.firstOrNull { it.id == (paying ?: from?.chosenCardId()) }
-        moved.takeIf { mode == EntryMode.TRANSFER && existing == null }?.let { card ->
+        moved.takeIf { (mode == EntryMode.TRANSFER || mode == EntryMode.LEND) && existing == null }?.let { card ->
             cardAvailable(card, operations)?.let { available ->
                 InsetGroup {
                     ValueRow("${card.name} available now", formatAmountMinor(available))

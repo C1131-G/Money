@@ -14,6 +14,8 @@ import com.cibi.money.data.Category
 import com.cibi.money.data.Debt
 import com.cibi.money.data.NEW_CASH_ACCOUNT
 import com.cibi.money.data.Operation
+import com.cibi.money.data.cardChoice
+import com.cibi.money.data.chosenCardId
 import com.cibi.money.data.parseAmountMinor
 import java.math.BigDecimal
 import java.time.Instant
@@ -31,6 +33,8 @@ fun DebtCardEntryEditor(
     onDismiss: () -> Unit,
     onSave: (Operation) -> Unit,
     onDelete: (() -> Unit)? = null,
+    /** Cards that money can be lent with. */
+    cards: List<Card> = emptyList(),
     extra: @Composable () -> Unit = {},
 ) {
     val kinds =
@@ -55,7 +59,9 @@ fun DebtCardEntryEditor(
     var amount by remember(existing?.id) {
         mutableStateOf(existing?.let { BigDecimal.valueOf(it.amountMinor, 2).toPlainString() } ?: "")
     }
-    var accountId by remember(existing?.id) { mutableStateOf(existing?.fromAccountId ?: existing?.toAccountId) }
+    var accountId by remember(existing?.id) {
+        mutableStateOf(existing?.fromAccountId ?: existing?.toAccountId ?: existing?.cardId?.takeIf { debt != null }?.let(::cardChoice))
+    }
     var categoryId by remember(existing?.id) { mutableStateOf(existing?.categoryId) }
     var note by remember(existing?.id) { mutableStateOf(existing?.note ?: "") }
     var date by remember(existing?.id) { mutableStateOf(existing?.entryDate ?: LocalDate.now().toString()) }
@@ -70,8 +76,8 @@ fun DebtCardEntryEditor(
     val fromAccount = kind in setOf("lend", "debt_payment", "card_payment")
     val toAccount = kind in setOf("borrow", "debt_collection", "debt_interest_received")
     val repayment = kind == "debt_payment" || kind == "debt_collection"
-    // A repayment made with a card keeps it, and moves no account.
-    val paidByCard = existing?.cardId?.takeIf { debt != null && kind == "debt_payment" }
+    // Money lent or paid back with a card moves no account.
+    val paidByCard = accountId?.chosenCardId().takeIf { kind == "lend" || kind == "debt_payment" }
     val usesAccount = paidByCard == null && (fromAccount || toAccount) && (!repayment || changesBalance)
     val categoryNeeded = kind in setOf("card_purchase", "card_refund", "card_interest", "debt_interest_charge", "debt_interest_received")
     val categoryKind = if (kind == "debt_interest_received") "income" else "expense"
@@ -83,7 +89,7 @@ fun DebtCardEntryEditor(
     val choices = if (repayment) openAccounts.filter { (it.kind == "cash") == (inCash == true) } else openAccounts
     val noCashAccount = usesAccount && repayment && inCash == true && cashAccounts.isEmpty()
     val newCash = noCashAccount && kind == "debt_collection"
-    val pickAccount = usesAccount && (!repayment || inCash == false || cashAccounts.size > 1)
+    val pickAccount = (usesAccount && (!repayment || inCash == false || cashAccounts.size > 1)) || (kind == "lend")
     val startsLater = usesAccount && chosenAccount != null && chosenAccount.openedOn > date
     val openedOn = debt?.openedOn ?: card?.openedOn ?: "9999-12-31"
     val valid =
@@ -160,7 +166,8 @@ fun DebtCardEntryEditor(
                 }
             }
             if (pickAccount) {
-                val options = choices.map { it.id to it.name }
+                val lendingCards = cards.filter { kind == "lend" && !it.deleted }.map { cardChoice(it.id) to it.name }
+                val options = choices.map { it.id to it.name } + lendingCards
                 CellDivider()
                 ChoiceField(if (fromAccount) "From account" else "To account", accountId, options) { accountId = it }
             }

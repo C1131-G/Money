@@ -78,6 +78,8 @@ fun EntryRow(
                 "card_payment" -> from
                 "card_cash" -> "Cash from card"
                 in investmentKinds -> entryTitle(operation.kind)
+                "lend", "borrow", "debt_payment", "debt_collection", "debt_interest_received" ->
+                    (card ?: from)?.let { "From $it" } ?: to?.let { "Into $it" }
                 else -> card ?: from ?: to
             },
             "Refund".takeIf { operation.kind.endsWith("refund") },

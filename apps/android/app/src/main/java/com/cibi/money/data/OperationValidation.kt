@@ -12,6 +12,9 @@ private val debtKinds = lentDebtKinds + setOf("borrow", "debt_payment", "debt_in
 private val repaymentKinds = setOf("debt_payment", "debt_collection")
 private val cardKinds = setOf("card_purchase", "card_refund", "card_payment", "card_interest", "card_cash")
 
+/** Money can be lent, or paid back, with a card in place of an account. */
+private fun Operation.isPaidByCard() = (kind == "lend" || kind == "debt_payment") && cardId != null && fromAccountId == null
+
 suspend fun validateOperation(
     operation: Operation,
     dao: MoneyDao,
@@ -24,14 +27,17 @@ suspend fun validateOperation(
     // account and may be older than the record of the debt.
     val onlyRecorded = operation.kind in repaymentKinds && operation.fromAccountId == null && operation.toAccountId == null
     // Investments may name an account or not, but only on their own side.
-    require(onlyRecorded || operation.kind in investKinds || (operation.fromAccountId != null) == (operation.kind in accountOut))
+    require(
+        onlyRecorded ||
+            operation.isPaidByCard() ||
+            operation.kind in investKinds ||
+            (operation.fromAccountId != null) == (operation.kind in accountOut),
+    )
     require(onlyRecorded || operation.kind in withdrawKinds || (operation.toAccountId != null) == (operation.kind in accountIn))
     require(operation.fromAccountId == null || operation.fromAccountId != operation.toAccountId)
     require((operation.categoryId != null) == (operation.kind in expenseKinds + incomeKinds))
     require((operation.debtId != null) == (operation.kind in debtKinds))
-    // Money owed to someone can also be paid back with a card, in place of an account.
-    val paidByCard = operation.kind == "debt_payment" && operation.cardId != null && operation.fromAccountId == null
-    require((operation.cardId != null) == (operation.kind in cardKinds) || paidByCard)
+    require((operation.cardId != null) == (operation.kind in cardKinds) || operation.isPaidByCard())
     require(operation.emiMonths == 0 || (operation.kind == "card_purchase" && operation.emiMonths in 2..MAX_EMI_MONTHS))
     for (id in listOfNotNull(operation.fromAccountId, operation.toAccountId)) {
         val account = requireNotNull(dao.account(id, operation.ownerId))

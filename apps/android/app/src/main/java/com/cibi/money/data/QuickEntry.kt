@@ -54,7 +54,7 @@ fun entryChoice(operation: Operation): EntryChoice {
             } else {
                 EntryChoice(operation.fromAccountId, card ?: operation.toAccountId)
             }
-        else -> EntryChoice(operation.fromAccountId, operation.toAccountId, operation.categoryId)
+        else -> EntryChoice(card ?: operation.fromAccountId, operation.toAccountId, operation.categoryId)
     }
 }
 
@@ -80,7 +80,7 @@ fun withChoice(
 ): Operation {
     val card =
         when (mode) {
-            EntryMode.SPEND -> choice.from?.chosenCardId()
+            EntryMode.SPEND, EntryMode.LEND -> choice.from?.chosenCardId()
             // A card chosen to move money to is being paid; one chosen to move from gives cash.
             EntryMode.TRANSFER -> choice.to?.chosenCardId() ?: choice.from?.chosenCardId()
             else -> null

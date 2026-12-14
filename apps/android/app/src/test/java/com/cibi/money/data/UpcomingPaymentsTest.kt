@@ -174,6 +174,17 @@ class UpcomingPaymentsTest {
     }
 
     @Test
+    fun moneyLentWithACardIsOwedOnTheCardAndLeavesNoAccount() {
+        val choice = EntryChoice(from = cardChoice(card.id), to = "bank")
+        val lent = withChoice(entry("lend", 5_000, "2026-12-11").copy(cardId = null, debtId = "a"), EntryMode.LEND, choice)
+
+        assertEquals(listOf("lend", card.id, null, null), listOf(lent.kind, lent.cardId, lent.fromAccountId, lent.toAccountId))
+        assertEquals(cardOwed(card, operations) + 5_000, cardOwed(card, operations + lent))
+        val before = totalSpent(spendingOperations(listOf(card), operations))
+        assertEquals(before + 5_000, totalSpent(spendingOperations(listOf(card), operations + lent)))
+    }
+
+    @Test
     fun anUnpaidBillPastItsDateStaysListed() {
         val unpaid = card.copy(openingOwedMinor = 5_000)
 

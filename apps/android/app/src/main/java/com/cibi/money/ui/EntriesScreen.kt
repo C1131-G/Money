@@ -230,6 +230,7 @@ fun EntriesScreen(
                         close,
                         save,
                         onDelete = delete,
+                        cards = cards,
                         extra = receiptList,
                     )
                 }

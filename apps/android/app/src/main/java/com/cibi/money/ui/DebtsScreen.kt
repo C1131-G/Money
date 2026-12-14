@@ -187,7 +187,7 @@ fun DebtsScreen(
     recording?.let { debt ->
         DebtCardEntryEditor(ownerId, debt, null, accounts, categories, null, onDismiss = { recording = null }, onSave = {
             submit { repository.saveOperation(it) }
-        })
+        }, cards = cards)
     }
     changing?.let { (debt, payment) ->
         DebtCardEntryEditor(
@@ -203,6 +203,7 @@ fun DebtsScreen(
                 changing = null
                 removing = payment
             },
+            cards = cards,
         )
     }
     removing?.let { payment ->
@@ -264,6 +265,29 @@ private fun DebtCard(
             }
             Text(formatAmountMinor(remaining), style = MaterialTheme.typography.titleMedium)
         }
+
+        // Which of your accounts and cards the money left, and where it came in.
+        fun names(vararg kinds: String) =
+            history
+                .filter { it.kind in kinds }
+                .mapNotNull { entry ->
+                    accounts.firstOrNull { it.id == entry.fromAccountId || it.id == entry.toAccountId }?.name
+                        ?: cards.firstOrNull { it.id == entry.cardId }?.name
+                }.distinct()
+                .joinToString()
+        val used =
+            listOf(
+                (if (lent) "Given from " else "Received in ") to names(if (lent) "lend" else "borrow"),
+                (if (lent) "Got back in " else "Paid from ") to names(if (lent) "debt_collection" else "debt_payment"),
+            ).filter { it.second.isNotEmpty() }
+        if (used.isNotEmpty()) {
+            Text(
+                used.joinToString(" · ") { it.first + it.second },
+                style = MaterialTheme.typography.bodySmall,
+                color = Apple.colors.secondaryLabel,
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp),
+            )
+        }
         if (!debt.deleted && remaining > 0) {
             TintedButton(onClick = onSettle, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                 Text(if (lent) "Got money back" else "Pay back")
@@ -292,7 +316,9 @@ private fun DebtCard(
                         detail =
                             listOfNotNull(
                                 readableDate(entry.entryDate),
-                                account?.name ?: cards.firstOrNull { it.id == entry.cardId }?.name
+                                (account?.name ?: cards.firstOrNull { it.id == entry.cardId }?.name)?.let {
+                                    if (entry.toAccountId == null) "From $it" else "Into $it"
+                                }
                                     ?: method?.takeIf { repayment }?.let { if (it == "cash") "Cash by hand" else "Bank" },
                                 entry.note.ifBlank { null },
                             ).joinToString(" · "),
