@@ -101,14 +101,28 @@ fun GlassTabBar(
                                     },
                                 ),
                     ) {
-                        Icon(icons[index], contentDescription = if (compact && !isSelected) title else null, tint = tint, modifier = Modifier.size(24.dp))
-                        if (!compact || isSelected) Text(
-                            title,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = tint,
-                            maxLines = 1,
+                        Icon(
+                            icons[index],
+                            contentDescription =
+                                if (compact &&
+                                    !isSelected
+                                ) {
+                                    title
+                                } else {
+                                    null
+                                },
+                            tint = tint,
+                            modifier = Modifier.size(24.dp),
                         )
+                        if (!compact || isSelected) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = tint,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
