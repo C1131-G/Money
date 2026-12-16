@@ -48,7 +48,6 @@ fun BudgetsScreen(
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
-    onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     var startDay by remember { mutableStateOf(context.budgetStartDay()) }
@@ -65,9 +64,7 @@ fun BudgetsScreen(
     // Budgeted categories are in the summary; the rest are offered a limit below it.
     val unbudgeted = listed.filter { category -> current.none { it.categoryId == category.id } }
     Page(
-        "Budgets",
-        "Monthly limits by category.",
-        onBack = onBack,
+        "Budget",
         onAdd = { creating = true },
         addDescription = "New budget",
     ) {
@@ -101,7 +98,7 @@ fun BudgetsScreen(
                         onUseCloud = { submit { repository.resolveConflict(ownerId, "budget", budget.id, false) } },
                     )
                 }
-                SectionFooter("Spending is expenses minus refunds in the same category between these dates.")
+                SectionFooter("Tap a category to change its limit. Unplanned expenses are outside your planned balance.")
             }
         }
         if (unbudgeted.isNotEmpty() || listed.isEmpty()) {

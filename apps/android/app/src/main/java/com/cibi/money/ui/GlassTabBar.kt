@@ -61,6 +61,7 @@ fun GlassTabBar(
     ) {
         BoxWithConstraints(modifier = Modifier.padding(5.dp).height(58.dp)) {
             val itemWidth = maxWidth / titles.size
+            val compact = itemWidth < 56.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
             val lensOffset by animateDpAsState(
                 itemWidth * selected,
                 spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
@@ -100,8 +101,8 @@ fun GlassTabBar(
                                     },
                                 ),
                     ) {
-                        Icon(icons[index], contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-                        Text(
+                        Icon(icons[index], contentDescription = if (compact && !isSelected) title else null, tint = tint, modifier = Modifier.size(24.dp))
+                        if (!compact || isSelected) Text(
                             title,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,

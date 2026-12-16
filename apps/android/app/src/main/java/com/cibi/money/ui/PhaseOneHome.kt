@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.People
@@ -46,16 +47,17 @@ import kotlinx.coroutines.launch
 private val moreSections =
     listOf(
         "Where it is" to listOf("Accounts", "Credit cards"),
-        "Plan ahead" to listOf("Budgets", "Savings goals", "Recurring bills"),
+        "Plan ahead" to listOf("Savings goals", "Recurring bills"),
         "Records" to listOf("Reports", "Import statement", "Categories"),
         "App" to listOf("Settings"),
     )
 
 private const val HOME = 0
-private const val ENTRIES = 1
-private const val LENDING = 2
-private const val INVEST = 3
-private const val MORE = 4
+private const val BUDGET = 1
+private const val ENTRIES = 2
+private const val LENDING = 3
+private const val INVEST = 4
+private const val MORE = 5
 
 @Composable
 fun PhaseOneHome(
@@ -87,10 +89,11 @@ fun PhaseOneHome(
     var settling by remember { mutableStateOf<Debt?>(null) }
     val stateHolder = rememberSaveableStateHolder()
     val submit: (suspend () -> Unit) -> Unit = { action -> submit(scope, onMessage, action) }
-    val tabs = listOf("Home", "Entries", "Lending", "Invest", "More")
+    val tabs = listOf("Home", "Budget", "Entries", "Lending", "Invest", "More")
     val icons =
         listOf(
             Icons.Rounded.Home,
+            Icons.Rounded.AccountBalanceWallet,
             Icons.AutoMirrored.Rounded.ReceiptLong,
             Icons.Rounded.People,
             Icons.AutoMirrored.Rounded.TrendingUp,
@@ -132,6 +135,7 @@ fun PhaseOneHome(
                 stateHolder.SaveableStateProvider("$tab:${if (tab == MORE) section else null}") {
                     when (tab) {
                         HOME -> DashboardScreen(accounts, categories, debts, cards, operations, legacy, actions)
+                        BUDGET -> BudgetsScreen(ownerId, categories, budgets, cards, operations, repository, submit)
                         ENTRIES -> EntriesScreen(ownerId, accounts, categories, debts, cards, operations, legacy, repository, submit)
                         LENDING ->
                             DebtsScreen(
@@ -162,7 +166,6 @@ fun PhaseOneHome(
                                         takeCash,
                                         back,
                                     )
-                                "Budgets" -> BudgetsScreen(ownerId, categories, budgets, cards, operations, repository, submit, back)
                                 "Savings goals" ->
                                     SavingsScreen(
                                         ownerId,
@@ -238,7 +241,7 @@ fun PhaseOneHome(
                     if (it == tab) section = null
                     tab = it
                 },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth(),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 10.dp).fillMaxWidth(),
             )
         }
     }

@@ -59,7 +59,11 @@ fun BudgetMeter(
     onClick: (() -> Unit)? = null,
 ) {
     val left = limitMinor - spentMinor
-    val color = if (left < 0) Apple.colors.red else Apple.colors.green
+    val color = when {
+        left < 0 -> Apple.colors.red
+        spentMinor >= limitMinor * 0.8 -> Apple.colors.orange
+        else -> Apple.colors.green
+    }
     CellRow(onClick = onClick) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -84,7 +88,7 @@ fun BudgetMeter(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "${formatAmountMinor(spentMinor)} of ${formatAmountMinor(limitMinor)} spent",
+                "${formatAmountMinor(spentMinor)} of ${formatAmountMinor(limitMinor)} spent · ${(100.0 * spentMinor / maxOf(limitMinor, 1)).toInt()}%",
                 style = MaterialTheme.typography.bodySmall,
                 color = Apple.colors.secondaryLabel,
             )
@@ -112,7 +116,7 @@ private fun BudgetTotal(
     ) {
         Text("Budget $dates", style = MaterialTheme.typography.bodySmall, color = soft)
         Spacer(Modifier.height(8.dp))
-        Text(if (left < 0) "Over budget by" else "Balance left", style = MaterialTheme.typography.bodyMedium, color = soft)
+        Text(if (left < 0) "Over planned budget by" else "Left in planned budget", style = MaterialTheme.typography.bodyMedium, color = soft)
         Text(formatAmountMinor(kotlin.math.abs(left)), style = MaterialTheme.typography.displaySmall, color = Color.White)
         Spacer(Modifier.height(12.dp))
         Box(
@@ -127,16 +131,20 @@ private fun BudgetTotal(
         }
         Spacer(Modifier.height(12.dp))
         Row {
-            listOfNotNull(
-                "Spent" to spentMinor,
-                "Budget" to limitMinor,
-                ("Unplanned" to unplannedMinor).takeIf { unplannedMinor > 0 },
+            listOf(
+                "Planned spending" to spentMinor,
+                "Budget limit" to limitMinor,
             ).forEach { (label, amountMinor) ->
                 Column(Modifier.weight(1f)) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = soft)
                     Text(formatAmountMinor(amountMinor), style = MaterialTheme.typography.titleMedium, color = Color.White)
                 }
             }
+        }
+        if (unplannedMinor > 0) {
+            Spacer(Modifier.height(12.dp))
+            Text("Unplanned expenses  ${formatAmountMinor(unplannedMinor)}", style = MaterialTheme.typography.bodyMedium, color = soft)
+            Text("Total spent  ${formatAmountMinor(spentMinor + unplannedMinor)}", style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
     }
 }
@@ -184,6 +192,7 @@ fun BudgetSummary(
     val period = budgetPeriod(month, startDay)
     val dates = "${readableDate(period.start.toString())} – ${readableDate(period.endInclusive.toString())}"
     val lines = budgets.map { it to budgetSpent(it, operations, startDay) }
+        .sortedByDescending { (budget, spent) -> spent.toDouble() / maxOf(budget.limitMinor, 1) }
     val budgeted = budgets.filter { !it.deleted }.map { it.categoryId }.toSet()
     val unplanned =
         spendingByCategory(
@@ -199,7 +208,8 @@ fun BudgetSummary(
         },
     ) {
         BudgetTotal(dates, budgets.sumOf { it.limitMinor }, lines.sumOf { it.second }, unplannedMinor)
-        Spacer(Modifier.height(12.dp))
+        val over = lines.count { (budget, spent) -> spent > budget.limitMinor }
+        SectionHeader("Planned categories", trailing = if (over > 0) "$over over limit" else "By % used")
         InsetGroup {
             lines.forEachIndexed { index, (budget, spent) ->
                 val category = categories.firstOrNull { it.id == budget.categoryId }
