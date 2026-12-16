@@ -32,12 +32,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Budget
+import com.cibi.money.data.Card
 import com.cibi.money.data.Category
 import com.cibi.money.data.Operation
 import com.cibi.money.data.budgetMonth
 import com.cibi.money.data.budgetPeriod
 import com.cibi.money.data.budgetSpent
 import com.cibi.money.data.formatAmountMinor
+import com.cibi.money.data.otherSpendingName
+import com.cibi.money.data.spendingByCategory
+import com.cibi.money.data.spendingOperations
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -94,6 +98,7 @@ private fun BudgetTotal(
     dates: String,
     limitMinor: Long,
     spentMinor: Long,
+    unplannedMinor: Long,
 ) {
     val left = limitMinor - spentMinor
     val colors = if (left < 0) listOf(Color(0xFFC62828), Color(0xFFAD1457)) else listOf(Color(0xFF0F766E), Color(0xFF0E7490))
@@ -122,7 +127,11 @@ private fun BudgetTotal(
         }
         Spacer(Modifier.height(12.dp))
         Row {
-            listOf("Spent" to spentMinor, "Budget" to limitMinor).forEach { (label, amountMinor) ->
+            listOfNotNull(
+                "Spent" to spentMinor,
+                "Budget" to limitMinor,
+                ("Unplanned" to unplannedMinor).takeIf { unplannedMinor > 0 },
+            ).forEach { (label, amountMinor) ->
                 Column(Modifier.weight(1f)) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = soft)
                     Text(formatAmountMinor(amountMinor), style = MaterialTheme.typography.titleMedium, color = Color.White)
@@ -132,9 +141,30 @@ private fun BudgetTotal(
     }
 }
 
+/** Spending in a category that has no budget, marked orange so it stands apart. */
+@Composable
+private fun UnplannedRow(
+    name: String,
+    amountMinor: Long,
+    onClick: (() -> Unit)?,
+) {
+    CellRow(onClick = onClick) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text("No budget", style = MaterialTheme.typography.bodySmall, color = Apple.colors.orange)
+        }
+        Text(
+            formatAmountMinor(amountMinor),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Apple.colors.orange,
+        )
+    }
+}
+
 /**
- * A month's budget: the total, then what each category has spent and has left, with a button that
- * sends the two as one picture.
+ * A month's budget: the total, what each category has spent and has left, then the spending in
+ * categories with no budget, with a button that sends all of it as one picture.
  */
 @Composable
 fun BudgetSummary(
@@ -142,6 +172,7 @@ fun BudgetSummary(
     startDay: Int,
     budgets: List<Budget>,
     categories: List<Category>,
+    cards: List<Card>,
     operations: List<Operation>,
     onEdit: ((Category) -> Unit)? = null,
     below: @Composable (Budget) -> Unit = {},
@@ -153,13 +184,21 @@ fun BudgetSummary(
     val period = budgetPeriod(month, startDay)
     val dates = "${readableDate(period.start.toString())} – ${readableDate(period.endInclusive.toString())}"
     val lines = budgets.map { it to budgetSpent(it, operations, startDay) }
+    val budgeted = budgets.filter { !it.deleted }.map { it.categoryId }.toSet()
+    val unplanned =
+        spendingByCategory(
+            spendingOperations(cards, operations).filter {
+                it.entryDate in period.start.toString()..period.endInclusive.toString()
+            },
+        ).filter { it.first !in budgeted }
+    val unplannedMinor = unplanned.sumOf { it.second }
     Column(
         Modifier.drawWithContent {
             picture.record { this@drawWithContent.drawContent() }
             drawLayer(picture)
         },
     ) {
-        BudgetTotal(dates, budgets.sumOf { it.limitMinor }, lines.sumOf { it.second })
+        BudgetTotal(dates, budgets.sumOf { it.limitMinor }, lines.sumOf { it.second }, unplannedMinor)
         Spacer(Modifier.height(12.dp))
         InsetGroup {
             lines.forEachIndexed { index, (budget, spent) ->
@@ -172,6 +211,20 @@ fun BudgetSummary(
                     onClick = if (category != null && onEdit != null) ({ onEdit(category) }) else null,
                 )
                 below(budget)
+            }
+        }
+        if (unplanned.isNotEmpty()) {
+            SectionHeader("Unplanned expenses", trailing = formatAmountMinor(unplannedMinor))
+            InsetGroup {
+                unplanned.forEachIndexed { index, (categoryId, amountMinor) ->
+                    val category = categories.firstOrNull { it.id == categoryId }
+                    if (index > 0) CellDivider()
+                    UnplannedRow(
+                        category?.name ?: otherSpendingName(categoryId),
+                        amountMinor,
+                        onClick = if (category != null && onEdit != null) ({ onEdit(category) }) else null,
+                    )
+                }
             }
         }
     }
@@ -190,6 +243,7 @@ fun BudgetSummary(
 @Composable
 fun HomeBudgets(
     categories: List<Category>,
+    cards: List<Card>,
     operations: List<Operation>,
     onOpen: () -> Unit,
 ) {
@@ -202,7 +256,7 @@ fun HomeBudgets(
     if (current.isEmpty()) {
         InsetGroup { ActionCell("Set a budget", onOpen) }
     } else {
-        BudgetSummary(month, startDay, current, categories, operations)
+        BudgetSummary(month, startDay, current, categories, cards, operations)
     }
 }
 

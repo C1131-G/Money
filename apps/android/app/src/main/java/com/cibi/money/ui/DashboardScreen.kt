@@ -110,7 +110,7 @@ fun DashboardScreen(
             item { UpcomingSection(upcoming, today, actions) }
         }
         if (live.isNotEmpty()) {
-            item { HomeBudgets(categories, operations, actions.onBudgets) }
+            item { HomeBudgets(categories, cards, operations, actions.onBudgets) }
         }
         if (open.isNotEmpty()) {
             item {

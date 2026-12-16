@@ -27,7 +27,7 @@ Add bank, cash, and stored-balance wallet accounts with their actual balance tod
 
 The app writes changes to Room first and queues network-constrained WorkManager sync. Pending changes remain visible offline. When an edit clashes with a change already in the cloud, the cloud version replaces it without asking. A new record the cloud rejects stays on the phone with **Keep mine** and **Use cloud**. Sign-out waits for pending changes. You can enable device authentication, which Cmon asks for once every 72 hours.
 
-Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Phase 1 also supports monthly expense category budgets with spent and remaining totals.
+Existing `money_entries` stay visible as read-only historical entries. They do not change the opening balances entered during phase 1 setup. Phase 1 also supports monthly expense category budgets with spent and remaining totals. Spending in categories with no budget is listed under them as unplanned expenses, on Home, on the Budgets page and in the shared image.
 
 ## Phase 2 debts and credit cards
 

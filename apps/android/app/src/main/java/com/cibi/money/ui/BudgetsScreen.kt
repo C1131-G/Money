@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cibi.money.data.Budget
+import com.cibi.money.data.Card
 import com.cibi.money.data.Category
 import com.cibi.money.data.DEFAULT_BUDGET_START_DAY
 import com.cibi.money.data.MoneyRepository
@@ -43,6 +44,7 @@ fun BudgetsScreen(
     ownerId: String,
     categories: List<Category>,
     budgets: List<Budget>,
+    cards: List<Card>,
     operations: List<Operation>,
     repository: MoneyRepository,
     submit: (suspend () -> Unit) -> Unit,
@@ -88,6 +90,7 @@ fun BudgetsScreen(
                     startDay,
                     current,
                     categories,
+                    cards,
                     operations,
                     onEdit = { editing = it },
                 ) { budget ->

@@ -163,7 +163,7 @@ fun PhaseOneHome(
                                         takeCash,
                                         back,
                                     )
-                                "Budgets" -> BudgetsScreen(ownerId, categories, budgets, operations, repository, submit, back)
+                                "Budgets" -> BudgetsScreen(ownerId, categories, budgets, cards, operations, repository, submit, back)
                                 "Savings goals" ->
                                     SavingsScreen(
                                         ownerId,

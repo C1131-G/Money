@@ -30,7 +30,7 @@ data class AppRelease(
  * hands it to Android's installer. Updates only install over a build signed with the same key.
  */
 object AppUpdater {
-    private const val LATEST = "https://api.github.com/repos/C1131-G/Money/releases/latest"
+    private const val LATEST = "https://api.github.com/repos/cibigunaseelan/Money/releases/latest"
 
     suspend fun latest(): AppRelease? =
         withContext(Dispatchers.IO) {
