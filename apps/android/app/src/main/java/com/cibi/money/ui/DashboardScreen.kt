@@ -58,7 +58,7 @@ import java.time.format.DateTimeFormatter
 private val monthName = DateTimeFormatter.ofPattern("MMM")
 private const val SHOWN_ENTRIES = 10
 
-/** The home page: what you have, what is due, what is left in the budget, then accounts. */
+/** The home page: what you have, what is due, and your accounts. */
 @Composable
 fun DashboardScreen(
     accounts: List<Account>,
@@ -108,9 +108,6 @@ fun DashboardScreen(
         }
         if (upcoming.isNotEmpty()) {
             item { UpcomingSection(upcoming, today, actions) }
-        }
-        if (live.isNotEmpty()) {
-            item { HomeBudgets(categories, cards, operations, actions.onBudgets) }
         }
         if (open.isNotEmpty()) {
             item {

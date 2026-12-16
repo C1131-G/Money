@@ -239,27 +239,6 @@ fun BudgetSummary(
     ) { Text("Share as image") }
 }
 
-/** This period's budgets on the home page. */
-@Composable
-fun HomeBudgets(
-    categories: List<Category>,
-    cards: List<Card>,
-    operations: List<Operation>,
-    onOpen: () -> Unit,
-) {
-    val context = LocalContext.current
-    val startDay = remember { context.budgetStartDay() }
-    val month = budgetMonth(LocalDate.now(), startDay)
-    val current = LocalBudgets.current.filter { !it.deleted && it.month == month.toString() }
-    val end = budgetPeriod(month, startDay).endInclusive
-    SectionHeader("Budget until ${readableDate(end.toString())}")
-    if (current.isEmpty()) {
-        InsetGroup { ActionCell("Set a budget", onOpen) }
-    } else {
-        BudgetSummary(month, startDay, current, categories, cards, operations)
-    }
-}
-
 /** What paying [amountMinor] leaves in the category's budget, shown before it is saved. */
 @Composable
 fun BudgetPreview(

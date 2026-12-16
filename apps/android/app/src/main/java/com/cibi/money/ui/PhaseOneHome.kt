@@ -112,7 +112,6 @@ fun PhaseOneHome(
             },
             onAccounts = { open("Accounts") },
             onCards = { open("Credit cards") },
-            onBudgets = { open("Budgets") },
             onLoans = { tab = LENDING },
             onInvestments = { tab = INVEST },
         )

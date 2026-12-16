@@ -29,7 +29,6 @@ class HomeActions(
     val onPayDue: (UpcomingPayment) -> Unit,
     val onAccounts: () -> Unit,
     val onCards: () -> Unit,
-    val onBudgets: () -> Unit,
     val onLoans: () -> Unit,
     val onInvestments: () -> Unit,
 )
