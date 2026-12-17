@@ -1,8 +1,10 @@
 package com.cibi.money.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 
 class UpcomingPaymentsTest {
     private val today = LocalDate.parse("2026-12-11")
@@ -130,6 +132,42 @@ class UpcomingPaymentsTest {
         val payments = upcomingPayments(listOf(card), emptyList(), operations, today)
 
         assertEquals(LocalDate.parse("2027-01-05") to 111_788L, nextCardBill(payments, today))
+    }
+
+    @Test
+    fun homeShowsShortfallAfterTheCardBillAndSeparateDues() {
+        val december = LocalDate.parse("2026-12-17")
+        val debt = loan("Separate installment", 108_000, "2027-01-12")
+        val zeroed = card.copy(openingOwedMinor = 0)
+        val charges =
+            listOf(
+                entry("card_purchase", 200_000, "2026-12-11", emiMonths = 2),
+                entry("card_purchase", 493_000, "2026-12-11"),
+            )
+        val payments = upcomingPayments(listOf(zeroed), listOf(debt), charges, december)
+        val january = paymentMonths(payments, december).nextUnpaidMonth()
+
+        assertEquals(LocalDate.parse("2027-01-05") to 593_000L, nextCardBill(payments, december))
+        assertEquals(YearMonth.parse("2027-01"), january?.month)
+        assertEquals(701_000L, january?.unpaidMinor)
+        assertEquals(-53_000L, january?.balanceAfter(648_000))
+    }
+
+    @Test
+    fun homeCountsOverdueNowAndSkipsPaidOrLaterInstallments() {
+        val rows =
+            listOf(
+                UpcomingPayment("Next month", LocalDate.parse("2027-01-05"), 900, "EMI"),
+                UpcomingPayment("Paid", LocalDate.parse("2026-12-03"), 600, "EMI", paid = true),
+                UpcomingPayment("Overdue", LocalDate.parse("2026-11-28"), 450, "Loan"),
+                UpcomingPayment("Partially paid", LocalDate.parse("2026-12-19"), 200, "EMI"),
+            )
+        val december = paymentMonths(rows, today).nextUnpaidMonth()
+
+        assertEquals(YearMonth.parse("2026-12"), december?.month)
+        assertEquals(650L, december?.unpaidMinor)
+        assertEquals(350L, december?.balanceAfter(1_000))
+        assertNull(paymentMonths(rows.map { it.copy(paid = true) }, today).nextUnpaidMonth())
     }
 
     @Test

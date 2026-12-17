@@ -40,6 +40,30 @@ fun upcomingPayments(
     return (bills + loans).sortedBy { it.dueOn }
 }
 
+/** One month's payment rows and the cash needed to cover the unpaid ones. */
+internal data class PaymentMonth(
+    val month: YearMonth,
+    val payments: List<UpcomingPayment>,
+) {
+    val unpaidMinor = payments.filterNot { it.paid }.sumOf { it.amountMinor }
+
+    fun balanceAfter(availableMinor: Long) = availableMinor - unpaidMinor
+}
+
+/** Overdue payments count in the current month; future installments stay in their own months. */
+internal fun paymentMonths(
+    payments: List<UpcomingPayment>,
+    today: LocalDate,
+): List<PaymentMonth> {
+    val currentMonth = YearMonth.from(today)
+    return payments
+        .sortedBy { it.dueOn }
+        .groupBy { maxOf(YearMonth.from(it.dueOn), currentMonth) }
+        .map { (month, rows) -> PaymentMonth(month, rows) }
+}
+
+internal fun List<PaymentMonth>.nextUnpaidMonth() = firstOrNull { it.unpaidMinor > 0 }
+
 /** What the cards want next: everything unpaid up to the first due date still to come, and that date. */
 fun nextCardBill(
     payments: List<UpcomingPayment>,

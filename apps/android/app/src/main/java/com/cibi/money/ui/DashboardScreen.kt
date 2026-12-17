@@ -44,8 +44,10 @@ import com.cibi.money.data.invested
 import com.cibi.money.data.investmentTypes
 import com.cibi.money.data.monthlySpending
 import com.cibi.money.data.nextCardBill
+import com.cibi.money.data.nextUnpaidMonth
 import com.cibi.money.data.otherSpendingName
 import com.cibi.money.data.outstanding
+import com.cibi.money.data.paymentMonths
 import com.cibi.money.data.spendingByCategory
 import com.cibi.money.data.spendingEntries
 import com.cibi.money.data.spendingOperations
@@ -91,6 +93,7 @@ fun DashboardScreen(
     val thisMonth = counted.filter { Period.MONTH.includes(it.entryDate, today) }
     val ownCards = cards.filter { !it.deleted }
     val upcoming = upcomingPayments(cards, debts, operations, today)
+    val dueMonths = paymentMonths(upcoming, today)
     val onCards = ownCards.sumOf { cardOwed(it, operations) }
     val youOwe = debts.filter { !it.deleted && it.kind != "lent" }.sumOf { outstanding(it, operations) } + onCards
     val owedToYou = debts.filter { !it.deleted && it.kind == "lent" }.sumOf { outstanding(it, operations) }
@@ -99,15 +102,21 @@ fun DashboardScreen(
 
     Page("Cmon", "Your money today.") {
         item {
-            BalanceCard(available, nextCardBill(upcoming, today), totalIncome(thisMonth), totalSpent(thisMonth))
+            BalanceCard(
+                available,
+                nextCardBill(upcoming, today),
+                dueMonths.nextUnpaidMonth(),
+                totalIncome(thisMonth),
+                totalSpent(thisMonth),
+            )
             if (live.isEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(onClick = actions.onAccounts, modifier = Modifier.fillMaxWidth()) { Text("Add account") }
                 SectionFooter("Add a bank, cash or wallet account with its current balance to start tracking.")
             }
         }
-        if (upcoming.isNotEmpty()) {
-            item { UpcomingSection(upcoming, today, actions) }
+        if (dueMonths.isNotEmpty()) {
+            item { UpcomingSection(dueMonths, today, actions) }
         }
         if (open.isNotEmpty()) {
             item {

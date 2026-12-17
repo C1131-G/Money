@@ -3,6 +3,7 @@
 package com.cibi.money.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,12 +18,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.cibi.money.data.PaymentMonth
 import com.cibi.money.data.UpcomingPayment
 import com.cibi.money.data.formatAmountMinor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val dayMonth = DateTimeFormatter.ofPattern("d MMM")
+private val dueMonthLabel = DateTimeFormatter.ofPattern("MMMM")
 
 /** Where the home page can lead. */
 class HomeActions(
@@ -34,10 +37,11 @@ class HomeActions(
 )
 
 @Composable
-fun BalanceCard(
+internal fun BalanceCard(
     availableMinor: Long,
     /** The next card bill and its due date, when there is one. */
     cardBill: Pair<LocalDate, Long>?,
+    dueMonth: PaymentMonth?,
     incomeMinor: Long,
     spentMinor: Long,
 ) {
@@ -51,11 +55,19 @@ fun BalanceCard(
         Text("Total you have", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
         Text(formatAmountMinor(availableMinor), style = MaterialTheme.typography.displaySmall, color = Color.White)
         Spacer(Modifier.height(16.dp))
-        cardBill?.let { (due, billMinor) ->
-            Row {
-                Figure("Card bill to pay by ${due.format(dayMonth)}", billMinor, Modifier.weight(1f))
-                Figure("Left after paying it", availableMinor - billMinor, Modifier.weight(1f))
+        dueMonth?.let { dues ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Figure("Due in ${dues.month.format(dueMonthLabel)}", dues.unpaidMinor, Modifier.weight(1f))
+                Figure("Left after dues", dues.balanceAfter(availableMinor), Modifier.weight(1f))
             }
+            Spacer(Modifier.height(12.dp))
+        }
+        cardBill?.let { (due, billMinor) ->
+            Text(
+                "Next card bill · ${due.format(dayMonth)}: ${formatAmountMinor(billMinor)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.85f),
+            )
             Spacer(Modifier.height(12.dp))
         }
         Row {
